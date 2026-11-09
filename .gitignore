@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Data (generated at runtime)
+/data
+
+# Personal config
+config.json

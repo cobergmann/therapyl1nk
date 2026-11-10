@@ -1,0 +1,7 @@
+{
+  "smtp_host": "smtp.gmail.com",
+  "smtp_port": 465,
+  "username": "your-group-account@gmail.com",
+  "app_password": "abcd efgh ijkl mnop",
+  "sender_name": "TherapyLink"
+}

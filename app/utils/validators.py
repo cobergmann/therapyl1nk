@@ -21,11 +21,3 @@ def validate_conditions(names: list[str]) -> list[str]:
 
 def validate_text(value: str, max_len: int) -> str:
     raise NotImplementedError
-
-
-def parse_date(value: str) -> date:
-    raise NotImplementedError
-
-
-def parse_datetime(value: str) -> datetime:
-    raise NotImplementedError

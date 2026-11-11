@@ -28,6 +28,6 @@ WORK_HOURS = (9, 17)  # 9 am to 5 pm; this implies last slot at 4 pm
 
 SLOT_MINUTES = 60
 
-DATE_FORMAT = "%Y-%m-%d"  # 2026-11-11
+DATE_FMT = "%Y-%m-%d"  # 2026-11-11
 
-DATETIME_FORMAT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49
+DATETIME_FMT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49

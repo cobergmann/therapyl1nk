@@ -7,13 +7,13 @@ CONDITIONS = [
     "Bipolar disorder",
     "Panic disorder",
     "Eating disorder",
-    " Insomnia",
-    "Stress",
+    "Insomnia",
     "Stress",
     "Phobia",
 ]
 
 MOOD_LEVELS = {
+    # TODO make colors usable in code (e.g. set values to #hex)
     6: ("Very good", "dark green"),
     5: ("Good", "light green"),
     4: ("Neutral", "yellow"),
@@ -24,10 +24,10 @@ MOOD_LEVELS = {
 
 WORK_DAYS = (0, 1, 2, 3, 4)  # Monday to Friday
 
-WORK_HOURS = (9, 17)  # 9 am to 5 pm
+WORK_HOURS = (9, 17)  # 9 am to 5 pm; this implies last slot at 4 pm
 
 SLOT_MINUTES = 60
 
 DATE_FORMAT = "%Y-%m-%d"  # 2026-11-11
 
-DATETIME_FMT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49
+DATETIME_FORMAT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49

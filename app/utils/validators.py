@@ -1,3 +1,5 @@
+# TODO add docstrings and implement functions
+
 from datetime import date, datetime
 
 

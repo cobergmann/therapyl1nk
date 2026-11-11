@@ -53,17 +53,21 @@ def pause() -> None:
     input("Press Enter to continue")
 
 
-def ok(msg: str):
+def print_menu(title: str, options: dict[int, str]) -> None:
+    raise NotImplementedError
+
+
+def ok(msg: str) -> None:
     print(f"[ok] {msg}")
 
 
-def info(msg: str):
+def info(msg: str) -> None:
     print(f"[i] {msg}")
 
 
-def warn(msg: str):
+def warn(msg: str) -> None:
     print(f"[!] {msg}")
 
 
-def fail(msg: str):
+def fail(msg: str) -> None:
     print(f"[x] {msg}")

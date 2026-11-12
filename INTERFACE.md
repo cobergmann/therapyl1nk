@@ -2,14 +2,17 @@
 
 # P1 skeleton interfaces
 
-These are planned interfaces. Function and method bodies raise
-`NotImplementedError`; no application behaviour is implemented in this PR.
+These are planned interfaces. User constructors initialise their fields,
+including `self.role = self.ROLE` through `User.__init__`. Other function and
+method bodies raise `NotImplementedError`; business logic is not implemented.
 
 ## Models
 
 `app/models/` defines `User`, `Admin`, `MHWP`, `Patient`, `Appointment`,
 `MoodEntry`, `JournalEntry` and `Resource`. Constructor parameters specify the
-planned fields. Records provide `to_dict()` and `from_dict(data)` interfaces.
+planned fields. Saved records provide `to_dict() -> dict` and
+`from_dict(data: dict)` interfaces. The read-only `Resource` class provides
+`from_dict(data: dict) -> Resource` only.
 `user_from_dict(data)` will select the appropriate user subclass.
 
 ## Storage
@@ -42,3 +45,10 @@ planned fields. Records provide `to_dict()` and `from_dict(data)` interfaces.
 
 `create_demo_data(repo)` will populate demo users. `main()` will initialise the
 data folder, handle `--reset` and start the CLI. P2 owns the CLI menu loop.
+
+## Types and date formats
+
+All P1 functions specify input and return types. IDs are integers; unsaved IDs
+and optional allocations use `int | None`. `None` is also returned for missing
+records. Mood dates use `YYYY-MM-DD` strings. Appointment start/end and journal
+timestamps use `YYYY-MM-DDTHH:MM` strings, matching P2's `DATETIME_FMT`.

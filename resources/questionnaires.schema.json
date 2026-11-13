@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TherapyLink questionnaire definitions",
+  "type": "object",
+  "required": ["PHQ9", "GAD7"],
+  "additionalProperties": false,
+  "properties": {
+    "PHQ9": {
+      "allOf": [
+        {"$ref": "#/$defs/questionnaire"},
+        {
+          "properties": {
+            "questions": {"minItems": 9, "maxItems": 9},
+            "bands": {"minItems": 5, "maxItems": 5}
+          }
+        }
+      ]
+    },
+    "GAD7": {
+      "allOf": [
+        {"$ref": "#/$defs/questionnaire"},
+        {
+          "properties": {
+            "questions": {"minItems": 7, "maxItems": 7},
+            "bands": {"minItems": 4, "maxItems": 4}
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "questionnaire": {
+      "type": "object",
+      "required": [
+        "title",
+        "period",
+        "instructions",
+        "disclaimer",
+        "options",
+        "questions",
+        "bands"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "period": {"type": "string", "minLength": 1},
+        "instructions": {"type": "string", "minLength": 1},
+        "disclaimer": {"type": "string", "minLength": 1},
+        "options": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "questions": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "bands": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/scoreBand"}
+        }
+      }
+    },
+    "scoreBand": {
+      "type": "object",
+      "required": ["min", "max", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "min": {"type": "integer", "minimum": 0},
+        "max": {"type": "integer", "minimum": 0},
+        "label": {
+          "type": "string",
+          "enum": ["minimal", "mild", "moderate", "moderately severe", "severe"]
+        }
+      }
+    }
+  }
+}

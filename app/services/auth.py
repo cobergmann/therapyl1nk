@@ -1,8 +1,11 @@
-"""P1 skeleton: authenticate users using the repository."""
+"""P1: authenticate users using the repository."""
 
 from __future__ import annotations
 from app.models.user import User
 from app.storage.repository import Repository
+
+from app.models.user import user_from_dict
+from app.utils.errors import AuthError
 
 
 class Session:
@@ -10,7 +13,7 @@ class Session:
 
     def __init__(self, user: User) -> None:
         """Store an Admin, MHWP or Patient as the session user."""
-        raise NotImplementedError
+        self.user = user
 
 
 class AuthService:
@@ -18,8 +21,14 @@ class AuthService:
 
     def __init__(self, repo: Repository) -> None:
         """Store the repository used to look up users."""
-        raise NotImplementedError
+        self.repo = repo
 
     def login(self, username: str, password: str) -> Session:
         """Return a Session containing the user; raise AuthError for invalid credentials."""
-        raise NotImplementedError
+        record = self.repo.get_user_by_username(username)
+        if record is None:
+            raise AuthError("Wrong username or password. Please try again.")
+        user = user_from_dict(record)
+        if user.password != password:
+            raise AuthError("Wrong username or password. Please try again.")
+        return Session(user)

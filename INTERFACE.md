@@ -1,6 +1,6 @@
 ## DISCLAIMER: The contents of this file have been written with the assistance of AI
 
-# P1 skeleton interfaces
+# Shared interfaces
 
 These are planned interfaces. User constructors initialise their fields,
 including `self.role = self.ROLE` through `User.__init__`. Other function and
@@ -9,28 +9,36 @@ method bodies raise `NotImplementedError`; business logic is not implemented.
 ## Models
 
 `app/models/` defines `User`, `Admin`, `MHWP`, `Patient`, `Appointment`,
-`MoodEntry`, `JournalEntry` and `Resource`. Constructor parameters specify the
-planned fields. Saved records provide `to_dict() -> dict` and
-`from_dict(data: dict)` interfaces. The read-only `Resource` class provides
-`from_dict(data: dict) -> Resource` only.
+`MoodEntry`, `JournalEntry`, `Assessment` and `Resource`. Constructor
+parameters specify the planned fields. Saved records provide
+`to_dict() -> dict` and `from_dict(data: dict)` interfaces. The read-only
+`Resource` class provides `from_dict(data: dict) -> Resource` only.
 `user_from_dict(data)` will select the appropriate user subclass.
 
 ## Storage
 
 `Repository(data_folder)` will manage these collections: `users`,
-`appointments`, `moods`, `journals` and `email_log`.
+`appointments`, `moods`, `journals`, `assessments` and `email_log`.
 
-| Method | Planned return value |
-|---|---|
-| `get_all(collection)` | List of record dictionaries |
-| `get(collection, record_id)` | Record dictionary or `None` |
-| `find(collection, **conditions)` | Matching record dictionaries |
-| `add(collection, record)` | New record ID |
-| `update(collection, record)` | `None` |
-| `delete(collection, record_id)` | `None` |
-| `get_user_by_username(username)` | User dictionary or `None` |
-| `delete_user_and_records(user_id)` | `None` |
-| `delete_all()` | `None` |
+| Method                             | Planned return value         |
+| ---------------------------------- | ---------------------------- |
+| `get_all(collection)`              | List of record dictionaries  |
+| `get(collection, record_id)`       | Record dictionary or `None`  |
+| `find(collection, **conditions)`   | Matching record dictionaries |
+| `add(collection, record)`          | New record ID                |
+| `update(collection, record)`       | `None`                       |
+| `delete(collection, record_id)`    | `None`                       |
+| `get_user_by_username(username)`   | User dictionary or `None`    |
+| `delete_user_and_records(user_id)` | `None`                       |
+| `delete_all()`                     | `None`                       |
+
+## Questionnaires
+
+`load_questionnaires() -> QuestionnaireSet` loads the questionnaire
+definitions. `score(kind, answers) -> tuple[int, str]` returns a total and
+score band. `AssessmentService.take(kind, answers) -> Assessment` saves a
+patient's assessment, and `history(patient_id, kind=None) -> list[Assessment]`
+returns assessment history.
 
 ## Authentication
 

@@ -1,0 +1,59 @@
+{
+  "PHQ9": {
+    "title": "Depression questionnaire (PHQ-9)",
+    "period": "Over the last two weeks",
+    "instructions": "Choose how often each item has applied to you.",
+    "disclaimer": "For information only; this is not a diagnosis.",
+    "options": [
+      "Not at all",
+      "Several days",
+      "More than half the days",
+      "Nearly every day"
+    ],
+    "questions": [
+      "Interest or enjoyment",
+      "Mood",
+      "Sleep",
+      "Energy",
+      "Appetite",
+      "Self-worth",
+      "Concentration",
+      "Movement or speech changes",
+      "Thoughts of death or self-harm"
+    ],
+    "bands": [
+      {"min": 0, "max": 4, "label": "minimal"},
+      {"min": 5, "max": 9, "label": "mild"},
+      {"min": 10, "max": 14, "label": "moderate"},
+      {"min": 15, "max": 19, "label": "moderately severe"},
+      {"min": 20, "max": 27, "label": "severe"}
+    ]
+  },
+  "GAD7": {
+    "title": "Anxiety questionnaire (GAD-7)",
+    "period": "Over the last two weeks",
+    "instructions": "Choose how often each item has applied to you.",
+    "disclaimer": "For information only; this is not a diagnosis.",
+    "options": [
+      "Not at all",
+      "Several days",
+      "More than half the days",
+      "Nearly every day"
+    ],
+    "questions": [
+      "Nervousness",
+      "Controlling worry",
+      "Worry across different areas",
+      "Relaxation",
+      "Restlessness",
+      "Irritability",
+      "Fear of something bad happening"
+    ],
+    "bands": [
+      {"min": 0, "max": 4, "label": "minimal"},
+      {"min": 5, "max": 9, "label": "mild"},
+      {"min": 10, "max": 14, "label": "moderate"},
+      {"min": 15, "max": 21, "label": "severe"}
+    ]
+  }
+}

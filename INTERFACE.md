@@ -2,25 +2,25 @@
 
 # Shared interfaces
 
-These are planned interfaces. User constructors initialise their fields,
-including `self.role = self.ROLE` through `User.__init__`. Other function and
-method bodies raise `NotImplementedError`; business logic is not implemented.
+User constructors initialise their fields, including `self.role = self.ROLE`
+through `User.__init__`. Methods that are not yet implemented raise
+`NotImplementedError`.
 
 ## Models
 
 `app/models/` defines `User`, `Admin`, `MHWP`, `Patient`, `Appointment`,
 `MoodEntry`, `JournalEntry`, `Assessment` and `Resource`. Constructor
-parameters specify the planned fields. Saved records provide
+parameters specify the fields. Saved records provide
 `to_dict() -> dict` and `from_dict(data: dict)` interfaces. The read-only
 `Resource` class provides `from_dict(data: dict) -> Resource` only.
-`user_from_dict(data)` will select the appropriate user subclass.
+`user_from_dict(data)` selects the appropriate user subclass.
 
 ## Storage
 
-`Repository(data_folder)` will manage these collections: `users`,
+`Repository(data_folder)` manages these collections: `users`,
 `appointments`, `moods`, `journals`, `assessments` and `email_log`.
 
-| Method                             | Planned return value         |
+| Method                             | Return value                 |
 | ---------------------------------- | ---------------------------- |
 | `get_all(collection)`              | List of record dictionaries  |
 | `get(collection, record_id)`       | Record dictionary or `None`  |
@@ -32,6 +32,14 @@ parameters specify the planned fields. Saved records provide
 | `delete_user_and_records(user_id)` | `None`                       |
 | `delete_all()`                     | `None`                       |
 
+Writes go to a temporary file before replacing the saved file. Read/write
+failures and damaged records raise `DataFileError`; an unknown collection
+name raises `ValueError`.
+
+Deleting a patient also removes their appointments, moods, journals and
+assessments. Deleting an MHWP removes their appointments and unallocates
+their patients; the patients' records are retained.
+
 ## Questionnaires
 
 `load_questionnaires() -> QuestionnaireSet` loads the questionnaire
@@ -42,21 +50,27 @@ returns assessment history.
 
 ## Authentication
 
-`Session(user)` will hold the logged-in user in `session.user`.
-`AuthService(repo).login(username, password)` will return a `Session` or raise
-`AuthError` for invalid credentials, matching P2's menu and base service interfaces.
+`Session(user)` holds the logged-in user in `session.user`.
+`AuthService(repo).login(username, password)` returns a `Session` or raises
+`AuthError` for invalid credentials, matching the menu and base service interfaces.
 
 ## Errors and startup
 
 `app/utils/errors.py` declares the shared `AppError` subclasses, including
 `ValidationError`, `PermissionDenied`, `NotFound` and `AuthError`.
 
-`create_demo_data(repo)` will populate demo users. `main()` will initialise the
-data folder, handle `--reset` and start the CLI. P2 owns the CLI menu loop.
+`create_demo_data(repo)` populates demo users with empty passwords. `main()`
+initialises the data folder and creates demo users on the first run.
+`--reset` requires `y` or `yes` before clearing all collections, including
+assessments, and restoring demo users.
+
+Normal startup currently uses a login loop and a menu placeholder in `main.py`.
+The CLI menu loop in `app/cli/app.py` is still to be connected.
 
 ## Types and date formats
 
-All P1 functions specify input and return types. IDs are integers; unsaved IDs
+Function signatures specify input and return types. IDs are integers; unsaved IDs
 and optional allocations use `int | None`. `None` is also returned for missing
 records. Mood dates use `YYYY-MM-DD` strings. Appointment start/end and journal
-timestamps use `YYYY-MM-DDTHH:MM` strings, matching P2's `DATETIME_FMT`.
+timestamps use `YYYY-MM-DDTHH:MM` strings, matching `DATETIME_FMT` in
+`app/utils/constants.py`.

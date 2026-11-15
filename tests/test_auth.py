@@ -1,0 +1,85 @@
+"""P1: the demo users and logging in.
+
+Uses the folder tests/test_data, deleted after each test.
+"""
+
+import os
+import unittest
+
+from app.services.auth import AuthService, Session
+from app.storage.repository import Repository
+from app.storage.seed import create_demo_data
+from app.utils.errors import AuthError, DataFileError
+
+TEST_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_data")
+DEMO_USERNAMES = ["admin", "mhwp1", "mhwp2", "mhwp3", "patient1", "patient2", "patient3",
+                  "patient4", "patient5", "patient6", "patient7", "patient8"]
+
+
+class TestDemoDataAndLogin(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repository(TEST_FOLDER)
+        create_demo_data(self.repo)
+        self.auth = AuthService(self.repo)
+
+    def tearDown(self):
+        self.repo.delete_all()
+        os.rmdir(TEST_FOLDER)
+
+    def test_every_demo_account_logs_in_with_an_empty_password(self):
+        for username in DEMO_USERNAMES:
+            session = self.auth.login(username, "")
+            self.assertIsInstance(session, Session)
+            self.assertEqual(session.user.username, username)
+        self.assertEqual(self.auth.login("admin", "").user.role, "admin")
+        self.assertEqual(self.auth.login("mhwp1", "").user.role, "mhwp")
+        self.assertEqual(self.auth.login("patient1", "").user.role, "patient")
+
+    def test_wrong_password_or_unknown_user(self):
+        self.assertRaises(AuthError, self.auth.login, "patient1", "secret")
+        self.assertRaises(AuthError, self.auth.login, "patient99", "")
+
+    def test_username_ignores_capitals_and_spaces(self):
+        self.assertEqual(self.auth.login(" Patient1 ", "").user.username, "patient1")
+
+    def test_a_disabled_user_can_still_log_in(self):
+        record = self.repo.get_user_by_username("patient3")
+        record["is_disabled"] = True
+        self.repo.update("users", record)
+        self.assertEqual(self.auth.login("patient3", "").user.is_disabled, True)
+
+    def test_patient8_has_no_mhwp_and_the_others_do(self):
+        self.assertEqual(self.auth.login("patient8", "").user.mhwp_id, None)
+        self.assertNotEqual(self.auth.login("patient1", "").user.mhwp_id, None)
+
+    def test_only_users_are_created(self):
+        self.assertEqual(len(self.repo.get_all("users")), 12)
+        for collection in ["appointments", "moods", "journals", "assessments", "email_log"]:
+            self.assertEqual(self.repo.get_all(collection), [])
+
+    def test_missing_user_fields_raise_a_data_error(self):
+        for field in ("password", "role", "first_name", "email"):
+            with self.subTest(field=field):
+                record = self.repo.get_user_by_username("admin")
+                saved = record.pop(field)
+                self.repo.update("users", record)
+                self.assertRaises(DataFileError, self.auth.login, "admin", "")
+                record[field] = saved
+                self.repo.update("users", record)
+
+    def test_invalid_user_field_types_raise_a_data_error(self):
+        record = self.repo.get_user_by_username("admin")
+        record["first_name"] = None
+        self.repo.update("users", record)
+        self.assertRaises(DataFileError, self.auth.login, "admin", "")
+
+    def test_invalid_patient_fields_raise_a_data_error(self):
+        for field, invalid in (("conditions", None), ("notes", ["not a note"]), ("mhwp_id", "2")):
+            with self.subTest(field=field):
+                record = self.repo.get_user_by_username("patient1")
+                saved = record[field]
+                record[field] = invalid
+                self.repo.update("users", record)
+                self.assertRaises(DataFileError, self.auth.login, "patient1", "")
+                record[field] = saved
+                self.repo.update("users", record)

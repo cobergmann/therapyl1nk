@@ -1,4 +1,4 @@
-"""P1 skeleton: resource model fields and conversion interfaces."""
+"""P1: resource model fields and conversion interfaces."""
 
 from __future__ import annotations
 
@@ -18,10 +18,19 @@ class Resource:
         resource_id: int | None = None,
     ) -> None:
         """Make a resource."""
-        raise NotImplementedError
+        self.id = resource_id
+        self.title = title
+        self.source = source          # website it comes from
+        self.url = url                # link to the exercise
+        self.minutes = minutes        # length in minutes
+        self.kind = kind              # e.g. "audio" or "video"
+        self.tags = tags              # list of keywords
+        self.description = description
 
 
     @classmethod
     def from_dict(cls, data: dict) -> Resource:
         """Load a resource from a catalogue dictionary."""
-        raise NotImplementedError
+        return cls(data["title"], data["source"], data["url"], data["minutes"],
+                   data["kind"], data["tags"], description=data["description"],
+                   resource_id=data["id"])

@@ -1,2 +1,270 @@
 # therapyl1nk
+
 A mental health management system for Group 1's coursework in COMP0066.
+
+## Requirements
+
+- Python 3.9 or newer
+- NumPy and Pandas for the planned statistics and analytics features
+
+## Virtual environment (optional)
+
+From the project folder, on macOS or Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows (Command Prompt):
+
+```bat
+py -m venv .venv
+.venv\Scripts\activate.bat
+```
+
+Run `deactivate` when finished. Activate the environment again when opening a new terminal.
+
+## Install dependencies (if needed)
+
+```bash
+python -m pip install numpy pandas
+```
+
+## Run
+
+From the project folder:
+
+```bash
+python main.py
+```
+
+Use `python3` if that is the Python command on your machine. The first run creates the `data/` folder and demo users automatically.
+
+## Demo accounts
+
+| Role | Usernames |
+|---|---|
+| Administrator | `admin` |
+| MHWP | `mhwp1`, `mhwp2`, `mhwp3` |
+| Patient | `patient1` to `patient8` |
+
+All passwords are empty: press Enter at the password prompt. Type `q` at the username prompt to quit, or press `Ctrl+C` to exit.
+
+## Current functionality
+
+Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. Data is saved in `data/` and persists between runs.
+
+The CLI menus are still placeholders. After a successful login, the program shows the user's name and role, prints a menu placeholder, and returns to the login prompt. Other application features will be connected as they are implemented.
+
+## Reset demo data
+
+```bash
+python main.py --reset
+```
+
+This asks for confirmation before deleting saved data and restoring the demo users. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears all collections, including assessments.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+The tests use separate data folders and do not modify the application's `data/`.
+
+## Coursework requirements and implementation
+
+Checked items are implemented; partially implemented features remain unchecked.
+
+### Features
+
+- [x] All user types should be able to login/logout using a username and password pair (see note 1 below).
+
+  <sub>**Code:** [`app/services/auth.py`](app/services/auth.py), [`main.py`](main.py).</sub>
+
+#### (a) The admin
+
+- [ ] **a.** Allocates registered patients to registered MHWPs. One MHWP per patient.
+
+  <sub>**Plan:** A patient has exactly one MHWP; reallocating asks for confirmation; unallocated patients are listed separately in the summary</sub>
+
+  <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
+
+- [ ] **b.** Edit MHWPs and patients’ information.
+
+  <sub>**Plan:** Name, email, emergency contact; every field validated; saved to file immediately</sub>
+
+  <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
+
+- [ ] **c.** Delete a user (MHWP or patient) record.
+
+  <sub>**Plan:** Asks twice; also cleans up their appointments, records and allocation</sub>
+
+  <sub>**Code:** [`app/storage/repository.py`](app/storage/repository.py), [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
+
+- [ ] **d.** Disable a user (MHWP or patient) record. Once disabled, the user is still in the system, can login/logout but no change can be made. All features are disabled.
+
+  <sub>**Plan:** A disabled user can log in, the menu shows "Account disabled, view only", and every change is refused</sub>
+
+  <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/services/base.py`](app/services/base.py), [`app/services/auth.py`](app/services/auth.py).</sub>
+
+- [ ] **e.** Display a summary of all related details, including, patients, MHWPs, their allocations. Number of confirmed bookings per MHWP for the current week, etc.
+
+  <sub>**Plan:** Number of patients and MHWPs, allocation table, confirmed bookings per MHWP this week (Monday to Sunday), unallocated and disabled users</sub>
+
+  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
+
+#### (b) The patient
+
+- [ ] **a.** Edits their own personal information. This includes name, email, and emergency contact email.
+
+  <sub>**Plan:** Name, email, emergency contact email; format checks; cannot change username or role</sub>
+
+  <sub>**Code:** [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+
+- [ ] **b.** Describe their mood of the day using a colour code and add comments. Refer to Figure 1.
+
+  <sub>**Plan:** Level 1–6, comment optional; one entry per day, asks before overwriting; shows colour name and number</sub>
+
+  <sub>**Code:** [`app/models/mood.py`](app/models/mood.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+
+- [ ] **c.** Enter their journaling text. Each entry should be saved with latest date/time.
+
+  <sub>**Plan:** Writing is up to the patient; timestamp added on save; listed newest first; patient can read their own entries</sub>
+
+  <sub>**Code:** [`app/models/journal.py`](app/models/journal.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+
+- [ ] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
+
+  <sub>**Plan:** Keyword search; a helpful message when nothing matches; opens the chosen item in the browser; shows the source</sub>
+
+  <sub>**Code:** [`app/models/resource.py`](app/models/resource.py), [`app/services/resources.py`](app/services/resources.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+
+- [ ] **e.** Book/cancel an appointment with their MHWP. The selection should be done on the MHWP’s calendar (either text-based if you are using a command line application or on a calendar widget if using a graphical user interface). The booking needs to be confirmed by the MHWP.
+
+  <sub>**Plan:** Only with their own MHWP; only future, in-hours, free slots; cancelling asks for confirmation</sub>
+
+  <sub>**Code:** [`app/models/appointment.py`](app/models/appointment.py), [`app/services/booking.py`](app/services/booking.py), [`app/cli/calendar_view.py`](app/cli/calendar_view.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+
+- [ ] **f.** Receive an email for every booking confirmation by the MHWP or cancellation (either done by the patient or the MHWP).
+
+  <sub>**Plan:** Sent on confirmation and on cancellation by either side; real email or written to outbox with a message</sub>
+
+  <sub>**Code:** [`app/services/email.py`](app/services/email.py), [`app/services/booking.py`](app/services/booking.py).</sub>
+
+#### (c) The MHWP
+
+- [ ] **a.** Displays his/her calendar with requested and confirmed appointments.
+
+  <sub>**Plan:** Week view; requested and confirmed shown differently; can move to the next week</sub>
+
+  <sub>**Code:** [`app/services/booking.py`](app/services/booking.py), [`app/cli/calendar_view.py`](app/cli/calendar_view.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
+
+- [ ] **b.** Confirm or cancel an appointment made by a patient (email sent to both his/her and the patient email addresses).
+
+  <sub>**Plan:** Only valid state changes allowed; email to both sides; optional cancellation reason</sub>
+
+  <sub>**Code:** [`app/services/booking.py`](app/services/booking.py), [`app/services/email.py`](app/services/email.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
+
+- [ ] **c.** Add information to a patient’s record, such as condition, notes, etc
+
+  <sub>**Plan:** Notes carry date and author; append only, never deleted</sub>
+
+  <sub>**Code:** [`app/services/mhwp.py`](app/services/mhwp.py), [`app/cli/records_menu.py`](app/cli/records_menu.py).</sub>
+
+- [ ] **d.** To make things easier, you can let the MHWP select a set of mental conditions from a predefined list such as anxiety, depression, etc.
+
+  <sub>**Plan:** List based on the NHS public conditions index; multi-select by number; no free text</sub>
+
+  <sub>**Code:** [`app/utils/constants.py`](app/utils/constants.py), [`app/utils/validators.py`](app/utils/validators.py), [`app/services/mhwp.py`](app/services/mhwp.py).</sub>
+
+- [ ] **e.** Display on a dashboard a summary of all his/her patients’ data and a chart per patient with their mood tracking information.
+
+  <sub>**Plan:** Summary table of all patients (latest mood, weekly average, next appointment); pick a patient to see the terminal chart and the HTML chart</sub>
+
+  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/charts.py`](app/cli/charts.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
+
+### Demo accounts (Note 1)
+
+- [x] Note 1: to simplify the testing process and assessment of your application, make sure the usernames are patient1, patient2, mhwp1, mhwp2, etc, and all passwords set to the empty string.
+
+  <sub>**Code:** [`app/storage/seed.py`](app/storage/seed.py).</sub>
+
+### Persistence
+
+- [x] All information edited in the system, should be persistent across sessions; meaning that if you make a change and close your application, the last changes should be shown when you restart your application again.
+
+  <sub>**Code:** [`app/storage/repository.py`](app/storage/repository.py).</sub>
+
+### Data integrity
+
+- [ ] All information entered into the system, should be realistic. i.e. the system should not accept made up mental conditions, impossible dates, infeasible names. Your system should prompt the user to enter information which is correct.
+
+  <sub>**Code:** [`app/utils/validators.py`](app/utils/validators.py), [`app/cli/prompts.py`](app/cli/prompts.py).</sub>
+
+## Project files
+
+```text
+therapyl1nk/
+├── main.py          # startup, login loop and reset command
+├── README.md
+├── INTERFACE.md     # shared interfaces between modules
+├── app/
+│   ├── models/      # record classes and dictionary conversions
+│   │   ├── __init__.py
+│   │   ├── appointment.py
+│   │   ├── assessment.py
+│   │   ├── journal.py
+│   │   ├── mood.py
+│   │   ├── resource.py
+│   │   └── user.py
+│   ├── storage/     # JSON storage and demo data
+│   │   ├── __init__.py
+│   │   ├── repository.py
+│   │   └── seed.py
+│   ├── services/    # authentication and application services
+│   │   ├── __init__.py
+│   │   ├── admin.py
+│   │   ├── analytics.py
+│   │   ├── assessment.py
+│   │   ├── auth.py
+│   │   ├── base.py
+│   │   ├── booking.py
+│   │   ├── email.py
+│   │   ├── export.py
+│   │   ├── messages.py
+│   │   ├── mhwp.py
+│   │   ├── patient.py
+│   │   └── resources.py
+│   ├── cli/         # shared prompts and role menus
+│   │   ├── admin_menu.py
+│   │   ├── app.py
+│   │   ├── calendar_view.py
+│   │   ├── charts.py
+│   │   ├── mhwp_menu.py
+│   │   ├── patient_menu.py
+│   │   ├── prompts.py
+│   │   └── records_menu.py
+│   ├── utils/       # constants, dates, validation and errors
+│   │   ├── __init__.py
+│   │   ├── constants.py
+│   │   ├── dates.py
+│   │   ├── errors.py
+│   │   └── validators.py
+│   └── __init__.py
+├── resources/       # resource catalogues and questionnaire definitions
+│   ├── meditations.json
+│   ├── questionnaires.json
+│   └── questionnaires.schema.json
+├── tests/           # automated tests
+└── data/            # JSON files created as records are saved
+    ├── appointments.json
+    ├── assessments.json
+    ├── email_log.json
+    ├── journals.json
+    ├── moods.json
+    └── users.json
+```
+
+The first run creates `users.json`; other data files appear when their collections are saved.

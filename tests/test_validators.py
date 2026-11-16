@@ -2,7 +2,7 @@
 
 import unittest
 from app.utils.errors import ValidationError
-from app.utils.validators import validate_name
+from app.utils.validators import validate_name, validate_email
 
 
 class TestValidateName(unittest.TestCase):
@@ -26,6 +26,55 @@ class TestValidateName(unittest.TestCase):
         for bad in ["Conrad...", "C0nRad", "Co\nrad", "🚀"]:
             with self.subTest(name=bad):
                 self.assertRaises(ValidationError, validate_name, bad)
+
+
+class TestValidateEmail(unittest.TestCase):
+
+    def test_a_valid_email_is_returned_unchanged(self):
+        self.assertEqual(validate_email("conrad@mail.com"), "conrad@mail.com")
+
+    def test_a_valid_email_is_trimmed(self):
+        self.assertEqual(validate_email("   Conrad@Mail.com   "), "conrad@mail.com")
+
+    def test_an_empty_email_is_rejected(self):
+        self.assertRaises(ValidationError, validate_email, "")
+
+    def test_an_email_without_single_at_sign_is_rejected(self):
+        self.assertRaises(ValidationError, validate_email, "conrad@test@mail.com")
+
+    def test_an_email_without_three_components_is_rejected(self):
+        for bad in ["a.com", "john@mail", "a.b.com"]:
+            with self.subTest(name=bad):
+                self.assertRaises(ValidationError, validate_email, bad)
+
+    def test_a_long_local_part_is_rejected(self):
+        self.assertRaises(
+            ValidationError,
+            validate_email,
+            f"{'c'*65}@mail.com",
+        )
+
+    def test_a_local_part_with_invalid_punctuation_is_rejected(self):
+        for bad in [".a@mail.com", "a....b@mail.com", "a.@mail.com"]:
+            with self.subTest(name=bad):
+                self.assertRaises(ValidationError, validate_email, bad)
+
+    def test_a_local_part_with_invalid_characters_is_rejected(self):
+        for bad in [
+            "a b@mail.com",
+            "(a)@mail.com",
+            "[a>@mail.com",
+            "a;@mail.com",
+            "a'b@mail.com",
+            "a\n@mail.com",
+        ]:
+            with self.subTest(name=bad):
+                self.assertRaises(ValidationError, validate_email, bad)
+
+    def test_complex_valid_emails_are_accepted(self):
+        for good in ["a.b+tag_1-x@sub.mail.co.uk", "first.last@example.org", "x@y.io"]:
+            with self.subTest(name=good):
+                self.assertEqual(validate_email(good), good)
 
 
 if __name__ == "__main__":

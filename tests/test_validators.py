@@ -2,7 +2,7 @@
 
 import unittest
 from app.utils.errors import ValidationError
-from app.utils.validators import validate_name, validate_email
+from app.utils.validators import validate_name, validate_email, validate_mood_level
 
 
 class TestValidateName(unittest.TestCase):
@@ -13,7 +13,7 @@ class TestValidateName(unittest.TestCase):
     def test_names_with_punctuation_are_accepted(self):
         self.assertEqual(validate_name("C'önrad von-der-Aal"), "C'önrad von-der-Aal")
 
-    def test_surrounding_whitespace_is_trimmed(self):
+    def test_a_valid_name_is_trimmed(self):
         self.assertEqual(validate_name("  Conrad    "), "Conrad")
 
     def test_an_empty_name_is_rejected(self):
@@ -75,6 +75,26 @@ class TestValidateEmail(unittest.TestCase):
         for good in ["a.b+tag_1-x@sub.mail.co.uk", "first.last@example.org", "x@y.io"]:
             with self.subTest(name=good):
                 self.assertEqual(validate_email(good), good)
+
+
+class TestValidateMoodLevel(unittest.TestCase):
+
+    def test_a_valid_mood_is_returned_as_int(self):
+        self.assertEqual(validate_mood_level("3"), 3)
+
+    def test_a_valid_mood_is_trimmed(self):
+        self.assertEqual(validate_mood_level("   2   "), 2)
+
+    def test_an_empty_mood_is_rejected(self):
+        self.assertRaises(ValidationError, validate_mood_level, "")
+
+    def test_mood_level_out_of_range_is_rejected(self):
+        for bad in ["0", "-1", "7", "200"]:
+            with self.subTest(name=bad):
+                self.assertRaises(ValidationError, validate_mood_level, bad)
+
+    def test_mood_level_as_float_is_rejected(self):
+        self.assertRaises(ValidationError, validate_mood_level, "2.9")
 
 
 if __name__ == "__main__":

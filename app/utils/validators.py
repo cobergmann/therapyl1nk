@@ -2,6 +2,7 @@
 
 import re
 from app.utils.errors import ValidationError
+from app.utils.constants import MOOD_LEVELS
 
 
 def validate_name(value: str) -> str:
@@ -19,9 +20,11 @@ def validate_name(value: str) -> str:
     Raises:
         ValidationError: If the value is empty or contains invalid characters.
     """
-    name = value.strip()
-    if not name:
+    if not value:
         raise ValidationError("Name cannot be empty.")
+
+    name = value.strip()
+
     if any(c.isdigit() for c in name):  # keep this for specificity of error message
         raise ValidationError("Name cannot contain numbers.")
     if not all(c.isalpha() or c in set(" '-") for c in name):
@@ -50,10 +53,10 @@ def validate_email(value: str) -> str:
     Raises:
         ValidationError: If the value is empty or contains an invalid email.
     """
-    email = value.strip().lower()
-
-    if not email:
+    if not value:
         raise ValidationError("Email cannot be empty.")
+
+    email = value.strip().lower()
 
     if len(email) > 320:
         raise ValidationError("Email address must not exceed 320 characters.")
@@ -82,12 +85,36 @@ def validate_email(value: str) -> str:
     return email
 
 
-def validate_mood_level(value) -> int:
+def validate_mood_level(value: str) -> int:
     """
+    This function validates a mood level and returns it as an int.
+
+    Mood levels range from 1 to 6. They cannot be outside of this range or empty.
+
+    Args:
+        value: the mood level to be validated
+
+    Returns:
+        The validated mood level.
+
     Raises:
         ValidationError: If the mood level is empty or is out of range.
     """
-    raise NotImplementedError
+
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise ValidationError("Mood level cannot be empty.")
+
+    try:
+        mood_level = int(value)
+    except ValueError:
+        raise ValidationError("Please enter a whole number.") from None
+
+    if mood_level not in MOOD_LEVELS.keys():
+        raise ValidationError(
+            f"Please enter a whole number between {min(MOOD_LEVELS.keys())} and {max(MOOD_LEVELS.keys())}."
+        )
+
+    return mood_level
 
 
 def validate_conditions(names: list[str]) -> list[str]:

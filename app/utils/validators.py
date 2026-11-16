@@ -1,12 +1,33 @@
-# TODO add docstrings and implement functions
+"""P2: input validation helpers."""
+
+from app.utils.errors import ValidationError
 
 
 def validate_name(value: str) -> str:
     """
+    This function trims and validates a name. Validation checks whether the name is empty, contains numbers or special characters.
+
+    Args:
+        value: the name to be validated.
+
+    Returns:
+        The trimmed and validated name.
+
     Raises:
         ValidationError: If the value is empty or contains invalid characters.
     """
-    raise NotImplementedError
+    name = value.strip()
+    if not name:
+        raise ValidationError("Name cannot be empty.")
+    if any(c.isdigit() for c in name):  # keep this for specifity of error message
+        raise ValidationError("Name cannot contain numbers.")
+    if not all(c.isalpha() or c in set(" '-") for c in name):
+        raise ValidationError(
+            "Name can only contain letters, spaces, apostrophes and hyphens."
+        )
+    if not any(c.isalpha() for c in name):
+        raise ValidationError("Name must contain at least one letter.")
+    return name
 
 
 def validate_email(value: str) -> str:

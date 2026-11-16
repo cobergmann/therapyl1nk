@@ -2,7 +2,7 @@
 
 import re
 from app.utils.errors import ValidationError
-from app.utils.constants import MOOD_LEVELS
+from app.utils.constants import MOOD_LEVELS, CONDITIONS
 
 
 def validate_name(value: str) -> str:
@@ -119,10 +119,36 @@ def validate_mood_level(value: str) -> int:
 
 def validate_conditions(names: list[str]) -> list[str]:
     """
+    This function validates whether every condition in a list is valid and removes duplicates.
+
+    The application keeps a list of recognized conditions in constants.py to check validity.
+    For duplicates, only the first occurence is kept.
+
+    Args:
+        names: a list of strings containing the condition(s) of a patient.
+
+    Returns:
+        The validated list of strings.
+
     Raises:
         ValidationError: If the list is empty or contains invalid conditions.
     """
-    raise NotImplementedError
+
+    if len(names) == 0:
+        raise ValidationError("List of conditions cannot be empty.")
+
+    validated_conditions = list()
+    _CONDITIONS_BY_LOWER = {c.lower(): c for c in CONDITIONS}
+
+    for condition in names:
+        if not condition:
+            ValidationError("A condition cannot be empty.")
+        canonical = _CONDITIONS_BY_LOWER.get(condition.strip().lower())
+        if canonical is None:
+            raise ValidationError(f"'{condition}' is not a recognised condition.")
+        if canonical not in validated_conditions:
+            validated_conditions.append(canonical)
+    return validated_conditions
 
 
 def validate_text(value: str, max_len: int) -> str:

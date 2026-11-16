@@ -2,7 +2,12 @@
 
 import unittest
 from app.utils.errors import ValidationError
-from app.utils.validators import validate_name, validate_email, validate_mood_level
+from app.utils.validators import (
+    validate_name,
+    validate_email,
+    validate_mood_level,
+    validate_conditions,
+)
 
 
 class TestValidateName(unittest.TestCase):
@@ -95,6 +100,48 @@ class TestValidateMoodLevel(unittest.TestCase):
 
     def test_mood_level_as_float_is_rejected(self):
         self.assertRaises(ValidationError, validate_mood_level, "2.9")
+
+
+class TestValidateConditions(unittest.TestCase):
+
+    def test_a_valid_list_is_returned_unchanged(self):
+        self.assertEqual(
+            validate_conditions(["Anxiety", "Depression", "PTSD", "OCD"]),
+            ["Anxiety", "Depression", "PTSD", "OCD"],
+        )
+
+    def test_a_valid_list_is_returned_in_canonical_case(self):
+        self.assertEqual(
+            validate_conditions(
+                ["anxiety", "dePression", "PTSd", "STRESS", "EatinG DISorder"]
+            ),
+            ["Anxiety", "Depression", "PTSD", "Stress", "Eating disorder"],
+        )
+
+    def test_a_valid_condition_is_trimed(self):
+        self.assertEqual(
+            validate_conditions([" Stress  ", "Phobia   "]), ["Stress", "Phobia"]
+        )
+
+    def test_a_valid_condition_is_not_duplicated(self):
+        self.assertEqual(
+            validate_conditions(["Stress", "  streSs", "STRESS", "anxiety"]),
+            ["Stress", "Anxiety"],
+        )
+
+    def test_an_empty_list_is_rejected(self):
+        self.assertRaises(ValidationError, validate_conditions, [])
+
+    def test_a_list_with_empty_values_is_rejected(self):
+        self.assertRaises(ValidationError, validate_conditions, ["", ""])
+
+    def test_an_invalid_list_is_rejected(self):
+        for bad in [
+            ["Apple", "Bee", "Mustard"],
+            ["Insomnia", "Stress", "Phobia", "Bread"],
+        ]:
+            with self.subTest(name=bad):
+                self.assertRaises(ValidationError, validate_conditions, bad)
 
 
 if __name__ == "__main__":

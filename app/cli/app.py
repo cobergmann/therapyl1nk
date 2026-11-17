@@ -1,6 +1,6 @@
 from __future__ import annotations
 from pathlib import Path
-from app.cli import admin_menu
+from app.cli import admin_menu, mhwp_menu
 
 # TODO import AuthService and Session from services/auth.py
 # TODO import Repository from storage/repository.py
@@ -28,7 +28,7 @@ def build_services(repo: Repository, session: Session) -> Services:
 
 ROLE_MENUS = {
     "admin": admin_menu.run,
-    # TODO import once patient_menu and mhwp_menu have a run function
+    "mhwp": mhwp_menu.run,
+    # TODO import once patient_menu has a run function
     # "patient": patient_menu.run,
-    # "mhwp": mhwp_menu.run,
 }

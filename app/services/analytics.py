@@ -1,0 +1,249 @@
+"""P5: mood statistics, the MHWP dashboard and the admin summary."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from app.models.mood import MoodEntry
+from app.models.user import Patient, user_from_dict
+from app.services.base import BaseService
+from app.utils.constants import DATETIME_FMT, LOW_MOOD_THRESHOLD, LOW_STREAK_DAYS
+from app.utils.errors import NotFound
+
+
+def _pandas():
+    """Import pandas when a calculation needs it."""
+    try:
+        import pandas as pd
+    except ImportError as error:
+        raise ImportError(
+            "Pandas is required for mood statistics. "
+            "Install it with: python -m pip install numpy pandas"
+        ) from error
+    return pd
+
+
+def mood_frame(moods: list[MoodEntry]):
+    """Return a DataFrame indexed by date with one column, level."""
+    pd = _pandas()
+    if not moods:
+        frame = pd.DataFrame({"level": pd.Series(dtype="float64")})
+        frame.index = pd.DatetimeIndex([], name="date")
+        return frame
+    rows = [{"date": pd.to_datetime(mood.date), "level": mood.level} for mood in moods]
+    frame = pd.DataFrame(rows).sort_values("date")
+    frame = frame.drop_duplicates("date", keep="last").set_index("date")
+    frame.index.name = "date"
+    return frame
+
+
+def weekly_mean(df):
+    """Mean level for each week. Empty input returns an empty Series."""
+    pd = _pandas()
+    if df.empty:
+        return pd.Series(dtype="float64")
+    return df.sort_index().resample("W")["level"].mean()
+
+
+def rolling_mean(df, days: int = 7) -> float:
+    """Mean level over the last `days` calendar days, ending on the latest entry."""
+    window = _recent(df, days)
+    if window.empty:
+        return 0.0
+    return float(window["level"].mean())
+
+
+def low_streak(df, threshold: int = LOW_MOOD_THRESHOLD) -> int:
+    """Count back from the latest day while each day is at or below `threshold`.
+
+    A missing calendar day ends the streak.
+    """
+    if df.empty:
+        return 0
+    ordered = df.sort_index()
+    streak = 0
+    previous = None
+    for timestamp, row in reversed(list(ordered.iterrows())):
+        day = timestamp.date()
+        if previous is not None and (previous - day).days != 1:
+            break
+        if row["level"] > threshold:
+            break
+        streak += 1
+        previous = day
+    return streak
+
+
+def trend(df, days: int = 7) -> str:
+    """Return "up", "down" or "flat" for the last `days` calendar days.
+
+    The newer half of that window is compared with the older half.
+    """
+    window = _recent(df, days)
+    if len(window) < 2:
+        return "flat"
+    midpoint = len(window) // 2
+    older = float(window["level"].iloc[:midpoint].mean())
+    newer = float(window["level"].iloc[midpoint:].mean())
+    if newer > older:
+        return "up"
+    if newer < older:
+        return "down"
+    return "flat"
+
+
+def _recent(df, days: int):
+    """Rows from the latest entry back across `days` calendar days."""
+    if df.empty or days < 1:
+        return df.iloc[0:0]
+    pd = _pandas()
+    ordered = df.sort_index()
+    end = ordered.index.max()
+    start = end - pd.Timedelta(days=days - 1)
+    return ordered.loc[start:end]
+
+
+class AnalyticsService(BaseService):
+    """Read-only statistics for the admin summary and the MHWP dashboard."""
+
+    def patient_summary(self, patient_id: int) -> dict:
+        """Return one dashboard row for this patient.
+
+        Keys: patient_id, name, last_mood, avg7, avg30, low_streak, trend,
+        next_appointment. last_mood is a MoodEntry or None. avg7 and avg30 are
+        None when the patient has no moods. next_appointment is a saved
+        appointment dictionary, or None.
+        """
+        record = self.repo.get("users", patient_id)
+        name = ""
+        if record is not None:
+            name = record.get("first_name", "") + " " + record.get("last_name", "")
+            name = name.strip()
+        moods = self.patient_moods(patient_id)
+        summary = {
+            "patient_id": patient_id,
+            "name": name,
+            "last_mood": None,
+            "avg7": None,
+            "avg30": None,
+            "low_streak": 0,
+            "trend": "flat",
+            "next_appointment": self._next_appointment(patient_id),
+        }
+        if not moods:
+            return summary
+        frame = mood_frame(moods)
+        summary["last_mood"] = moods[-1]
+        summary["avg7"] = rolling_mean(frame, 7)
+        summary["avg30"] = rolling_mean(frame, 30)
+        summary["low_streak"] = low_streak(frame)
+        summary["trend"] = trend(frame, 7)
+        return summary
+
+    def dashboard(self, mhwp_id: int) -> list[dict]:
+        """M-e. One patient_summary for each patient allocated to this MHWP."""
+        patients = self.repo.find("users", role="patient", mhwp_id=mhwp_id)
+        patients.sort(key=lambda user: user.get("username", ""))
+        return [self.patient_summary(user["id"]) for user in patients]
+
+    def admin_summary(self) -> dict:
+        """A-e. Patient and MHWP counts, plus confirmed bookings for each MHWP this week.
+
+        Keys: patients, mhwps, unallocated, disabled, week_start, per_mhwp.
+        Each per_mhwp item is name, patients, confirmed_this_week.
+        week_start is the Monday. Confirmed bookings are counted through Sunday.
+        """
+        users = self.repo.get_all("users")
+        patients = [user for user in users if user.get("role") == "patient"]
+        mhwps = [user for user in users if user.get("role") == "mhwp"]
+        mhwps.sort(key=lambda user: user.get("username", ""))
+        week_start, week_end = _this_week()
+        per_mhwp = []
+        for mhwp in mhwps:
+            confirmed = 0
+            for appointment in self.repo.find("appointments", mhwp_id=mhwp["id"], status="CONFIRMED"):
+                start = _parse_datetime(appointment.get("start"))
+                if start is not None and week_start <= start.date() <= week_end:
+                    confirmed += 1
+            per_mhwp.append({
+                "name": (mhwp.get("first_name", "") + " " + mhwp.get("last_name", "")).strip(),
+                "patients": len([patient for patient in patients if patient.get("mhwp_id") == mhwp["id"]]),
+                "confirmed_this_week": confirmed,
+            })
+        return {
+            "patients": len(patients),
+            "mhwps": len(mhwps),
+            "unallocated": len([patient for patient in patients if patient.get("mhwp_id") is None]),
+            "disabled": len([user for user in users if user.get("is_disabled")]),
+            "week_start": week_start,
+            "per_mhwp": per_mhwp,
+        }
+
+    def alerts(self, mhwp_id: int) -> list[str]:
+        """Patients whose low-mood streak has reached LOW_STREAK_DAYS.
+
+        The wording is for information only, not a diagnosis.
+        """
+        messages = []
+        for row in self.dashboard(mhwp_id):
+            streak = row["low_streak"]
+            if streak < LOW_STREAK_DAYS:
+                continue
+            unit = "day" if streak == 1 else "days"
+            messages.append(
+                f"Alert: {row['name']} has logged a low mood {streak} {unit} in a row. "
+                "For information only, not a diagnosis."
+            )
+        return messages
+
+    def patient_moods(self, patient_id: int) -> list[MoodEntry]:
+        """This patient's moods, oldest first."""
+        moods = [MoodEntry.from_dict(record) for record in self.repo.find("moods", patient_id=patient_id)]
+        moods.sort(key=lambda mood: mood.date)
+        return moods
+
+    def get_patient(self, patient_id: int) -> Patient:
+        """The patient with this id."""
+        record = self.repo.get("users", patient_id)
+        if record is None or record.get("role") != "patient":
+            raise NotFound("That patient does not exist.")
+        return user_from_dict(record)
+
+    def chart_dir(self) -> Path:
+        """Folder where HTML mood charts are written."""
+        return Path(self.repo.data_folder) / "exports"
+
+    def _next_appointment(self, patient_id: int) -> dict | None:
+        """The earliest future appointment that has not been cancelled."""
+        chosen = None
+        chosen_start = None
+        now = datetime.now()
+        for appointment in self.repo.find("appointments", patient_id=patient_id):
+            if appointment.get("status") == "CANCELLED":
+                continue
+            start = _parse_datetime(appointment.get("start"))
+            if start is None or start < now:
+                continue
+            if chosen_start is None or start < chosen_start:
+                chosen = appointment
+                chosen_start = start
+        return chosen
+
+
+def _this_week(today: date | None = None) -> tuple[date, date]:
+    """Monday and Sunday of the week that contains today."""
+    if today is None:
+        today = date.today()
+    start = today - timedelta(days=today.weekday())
+    return start, start + timedelta(days=6)
+
+
+def _parse_datetime(value: object) -> datetime | None:
+    """Parse a stored YYYY-MM-DDTHH:MM value, or return None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.strptime(value, DATETIME_FMT)
+    except ValueError:
+        return None

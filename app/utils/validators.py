@@ -4,6 +4,8 @@ import re
 from app.utils.errors import ValidationError
 from app.utils.constants import MOOD_LEVELS, CONDITIONS
 
+_CONDITIONS_BY_LOWER = {c.lower(): c for c in CONDITIONS}
+
 
 def validate_name(value: str) -> str:
     """
@@ -119,7 +121,7 @@ def validate_mood_level(value: str) -> int:
 
 def validate_conditions(names: list[str]) -> list[str]:
     """
-    This function validates whether every condition in a list is valid and removes duplicates.
+    This function validates whether every (medical) condition in a list is valid and removes duplicates.
 
     The application keeps a list of recognized conditions in constants.py to check validity.
     For duplicates, only the first occurence is kept.
@@ -138,11 +140,10 @@ def validate_conditions(names: list[str]) -> list[str]:
         raise ValidationError("List of conditions cannot be empty.")
 
     validated_conditions = list()
-    _CONDITIONS_BY_LOWER = {c.lower(): c for c in CONDITIONS}
 
     for condition in names:
         if not condition:
-            ValidationError("A condition cannot be empty.")
+            raise ValidationError("A condition cannot be empty.")
         canonical = _CONDITIONS_BY_LOWER.get(condition.strip().lower())
         if canonical is None:
             raise ValidationError(f"'{condition}' is not a recognised condition.")
@@ -153,7 +154,26 @@ def validate_conditions(names: list[str]) -> list[str]:
 
 def validate_text(value: str, max_len: int) -> str:
     """
+    This function validates that a text is not exceeding a maximum length.
+
+    Args:
+        value: the text string to be validated.
+        max_len: the maximum allowed length of the text string.
+
+    Returns:
+        The validated string.
+
     Raises:
-        ValidationError: If the text is empty or exceeds the maximum length.
+        ValidationError: If the text exceeds the maximum length.
     """
-    raise NotImplementedError
+
+    text = value.strip()
+
+    if max_len < 0:
+        raise ValidationError("The maximum length of a string must be positive.")
+
+    if len(text) > max_len:
+        raise ValidationError(
+            f"The text cannot exceed a length of {max_len} characters."
+        )
+    return text

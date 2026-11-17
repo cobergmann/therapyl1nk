@@ -7,6 +7,7 @@ from app.utils.validators import (
     validate_email,
     validate_mood_level,
     validate_conditions,
+    validate_text,
 )
 
 
@@ -18,7 +19,7 @@ class TestValidateName(unittest.TestCase):
     def test_names_with_punctuation_are_accepted(self):
         self.assertEqual(validate_name("C'önrad von-der-Aal"), "C'önrad von-der-Aal")
 
-    def test_a_valid_name_is_trimmed(self):
+    def test_a_valid_name_is_stripped(self):
         self.assertEqual(validate_name("  Conrad    "), "Conrad")
 
     def test_an_empty_name_is_rejected(self):
@@ -87,7 +88,7 @@ class TestValidateMoodLevel(unittest.TestCase):
     def test_a_valid_mood_is_returned_as_int(self):
         self.assertEqual(validate_mood_level("3"), 3)
 
-    def test_a_valid_mood_is_trimmed(self):
+    def test_a_valid_mood_is_stripped(self):
         self.assertEqual(validate_mood_level("   2   "), 2)
 
     def test_an_empty_mood_is_rejected(self):
@@ -118,7 +119,7 @@ class TestValidateConditions(unittest.TestCase):
             ["Anxiety", "Depression", "PTSD", "Stress", "Eating disorder"],
         )
 
-    def test_a_valid_condition_is_trimed(self):
+    def test_a_valid_condition_is_stripped(self):
         self.assertEqual(
             validate_conditions([" Stress  ", "Phobia   "]), ["Stress", "Phobia"]
         )
@@ -142,6 +143,31 @@ class TestValidateConditions(unittest.TestCase):
         ]:
             with self.subTest(name=bad):
                 self.assertRaises(ValidationError, validate_conditions, bad)
+
+
+class TestValidateText(unittest.TestCase):
+
+    def test_a_valid_text_is_returned_unchanged(self):
+        self.assertEqual(
+            validate_text("This is a valid text", 100), "This is a valid text"
+        )
+
+    def test_a_long_string_is_rejected(self):
+        self.assertRaises(ValidationError, validate_text, "This text is too long", 1)
+
+    def test_an_empty_text_passes_through(self):
+        self.assertEqual(validate_text("", 200), "")
+
+    def test_a_valid_text_is_stripped_before_measuring(self):
+        self.assertEqual(
+            validate_text(
+                "  This string has 53 characters and a lot of whitespace    ", 53
+            ),
+            "This string has 53 characters and a lot of whitespace",
+        )
+
+    def test_negative_max_len_is_rejected(self):
+        self.assertRaises(ValidationError, validate_text, "some text", -1)
 
 
 if __name__ == "__main__":

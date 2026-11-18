@@ -1,6 +1,7 @@
 """P2: input validation helpers."""
 
 import re
+
 from app.utils.errors import ValidationError
 from app.utils.constants import MOOD_LEVELS, CONDITIONS
 
@@ -83,7 +84,6 @@ def validate_email(value: str) -> str:
     domain_rx = re.compile(r"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\Z")
     if len(domain_part) > 255 or not domain_rx.match(domain_part):
         raise ValidationError("Email domain is invalid.")
-
     return email
 
 
@@ -100,23 +100,13 @@ def validate_mood_level(value: str) -> int:
         The validated mood level.
 
     Raises:
-        ValidationError: If the mood level is empty or is out of range.
+        ValidationError: If the mood level is not a whole number, empty or is out of range.
     """
-
     if value is None or (isinstance(value, str) and not value.strip()):
         raise ValidationError("Mood level cannot be empty.")
 
-    try:
-        mood_level = int(value)
-    except ValueError:
-        raise ValidationError("Please enter a whole number.") from None
-
-    if mood_level not in MOOD_LEVELS.keys():
-        raise ValidationError(
-            f"Please enter a whole number between {min(MOOD_LEVELS.keys())} and {max(MOOD_LEVELS.keys())}."
-        )
-
-    return mood_level
+    levels = MOOD_LEVELS.keys()
+    return validate_int(value, min(levels), max(levels))
 
 
 def validate_conditions(names: list[str]) -> list[str]:
@@ -135,7 +125,6 @@ def validate_conditions(names: list[str]) -> list[str]:
     Raises:
         ValidationError: If the list is empty or contains invalid conditions.
     """
-
     if len(names) == 0:
         raise ValidationError("List of conditions cannot be empty.")
 
@@ -166,7 +155,6 @@ def validate_text(value: str, max_len: int) -> str:
     Raises:
         ValidationError: If the text exceeds the maximum length.
     """
-
     text = value.strip()
 
     if max_len < 0:
@@ -177,3 +165,27 @@ def validate_text(value: str, max_len: int) -> str:
             f"The text cannot exceed a length of {max_len} characters."
         )
     return text
+
+
+def validate_int(value: str, lo: int | None = None, hi: int | None = None) -> int:
+    """This function validates that an integer is within a given range.
+
+    Args:
+        value: the integer to be validated.
+        lo: the lower bound of the range.
+        hi: the upper bound of the range.
+
+    Returns:
+        The validated integer.
+
+    Raises:
+        ValidationError: If the integer is not a whole number or out of range."""
+    try:
+        integer = int(value)
+    except (ValueError, TypeError):
+        raise ValidationError("Please enter a whole number.") from None
+
+    if (lo is not None and integer < lo) or (hi is not None and integer > hi):
+        raise ValidationError(f"Please enter a number between {lo} and {hi}.")
+
+    return integer

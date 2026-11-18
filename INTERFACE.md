@@ -40,6 +40,52 @@ Deleting a patient also removes their appointments, moods, journals and
 assessments. Deleting an MHWP removes their appointments and unallocates
 their patients; the patients' records are retained.
 
+## Patient service
+
+`PatientService` in `app/services/patient.py` specifies patient profile,
+mood, journal, assigned-MHWP and crisis-check operations. These methods are
+currently interface definitions and raise `NotImplementedError`.
+
+| Method                                                                              | Return value                       |
+| ------------------------------------------------------------------------------------|------------------------------------|
+| `update_profile(first_name=None, last_name=None, email=None, emergency_email=None)` | Updated `Patient`                  |
+| `mood_today()`                                                                      | Latest `MoodEntry` today or `None` |
+| `log_mood(level, comment="", overwrite=False)`                                      | `MoodEntry`                        |
+| `list_moods(days=30)`                                                               | List of `MoodEntry` objects        |
+| `add_journal(text)`                                                                 | `JournalEntry`                     |
+| `list_journals()`                                                                   | List of `JournalEntry` objects     |
+| `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
+| `crisis_check(level)`                                                               | Crisis message or `None`           |
+
+Profile updates change only provided fields and validate each value; supplied
+email addresses must be valid. Mood history includes today and the preceding
+`days - 1` days. Logging a mood overwrites today's entry only when
+`overwrite=True`; otherwise it creates a new entry. Journal entries are for
+today, replace an existing entry for that day, and validate empty text.
+Journal history is returned most recent first. The crisis-check extension
+returns `CRISIS_TEXT` at or below its threshold.
+
+## Resource service
+
+`ResourceService` in `app/services/resources.py` is a read-only service that
+does not require a session. Its methods are currently interface definitions
+and raise `NotImplementedError`.
+
+| Method                             | Return value                    |
+| ---------------------------------- | ------------------------------- |
+| `ResourceService(catalog_path)`    | Initialised service             |
+| `search(keyword)`                  | Matching `Resource` objects     |
+| `open(resource)`                   | `None`                          |
+| `recommend(patient, recent_moods)` | Recommended `Resource` objects  |
+
+The catalogue path points to the resource JSON catalogue
+(`resources/meditations.json`). Search splits the keyword into words, matches
+them against resource titles, tags and descriptions, and ranks resources with
+more matches higher. `open(resource)` opens its URL in the default browser.
+Recommendations use recent moods to find relevant tags (for example,
+low-mood or high-mood support); the extension also maps patient conditions
+and moods to tags, ranks by tag overlap, and returns the top three resources.
+
 ## Questionnaires
 
 `load_questionnaires() -> QuestionnaireSet` loads the questionnaire

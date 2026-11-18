@@ -100,6 +100,33 @@ returns assessment history.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
 
+## Validation
+
+`app/utils/validators.py` holds the shared input validators. Each one returns
+the cleaned value and raises `ValidationError` with a message written for the
+person at the terminal, so a menu can print `str(error)` without rewording it.
+
+| Function                        | Returns     | Cleaning applied                       |
+| ------------------------------- | ----------- | -------------------------------------- |
+| `validate_name(value)`          | `str`       | Trims surrounding whitespace           |
+| `validate_email(value)`         | `str`       | Trims and lowercases                   |
+| `validate_mood_level(value)`    | `int`       | Accepts an `int` or the typed text     |
+| `validate_conditions(names)`    | `list[str]` | Trims, de-duplicates, canonical casing |
+| `validate_text(value, max_len)` | `str`       | Trims before measuring the length      |
+
+`validate_name` accepts letters, spaces, apostrophes and hyphens, and requires
+at least one letter. `validate_email` requires a single `@`, an ASCII local
+part of 1 to 64 characters whose dots are single and neither leading nor
+trailing, and a dotted domain; the whole address may not exceed 320 characters.
+`validate_mood_level` accepts only the keys of `MOOD_LEVELS` in
+`app/utils/constants.py`. `validate_conditions` matches each name against
+`CONDITIONS` in the same file, ignoring case, and returns the casing used
+there, so a saved condition is always spelled the same way.
+
+Empty input raises `ValidationError` in every validator except
+`validate_text`, which returns `""`. A caller that lets a field be left blank
+therefore skips validation itself instead of relying on the validator.
+
 ## Errors and startup
 
 `app/utils/errors.py` declares the shared `AppError` subclasses, including

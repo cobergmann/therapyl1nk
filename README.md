@@ -53,7 +53,7 @@ All passwords are empty: press Enter at the password prompt. Type `q` at the use
 
 ## Current functionality
 
-Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. Data is saved in `data/` and persists between runs.
+Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators and the CLI prompt helpers are implemented and unit tested, but no menu uses them yet. Data is saved in `data/` and persists between runs.
 
 The CLI menus are still placeholders. After a successful login, the program shows the user's name and role, prints a menu placeholder, and returns to the login prompt. Other application features will be connected as they are implemented.
 

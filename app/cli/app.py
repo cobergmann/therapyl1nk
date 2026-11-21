@@ -1,28 +1,51 @@
 from __future__ import annotations
-from pathlib import Path
+
+from app.storage.repository import Repository
+from app.cli.prompts import ask, fail, ok, info
 from app.cli import admin_menu
-
-# TODO import AuthService and Session from services/auth.py
-# TODO import Repository from storage/repository.py
-
-
-def run(data_dir: Path) -> None:
-    # TODO read role's menu from ROLE_MENUS
-    raise NotImplementedError
+from app.utils.errors import AppError
+from app.services.auth import AuthService, Session
+from app.services.admin import AdminService
 
 
-def login_screen(auth: AuthService) -> Session:
-    raise NotImplementedError
+def run(repo: Repository) -> None:
+    print("=" * 50)
+    print("  TherapyLink - Mental Health Support Platform")
+    print("=" * 50)
+    auth = AuthService(repo)
+    while True:
+        session = login_screen(auth)
+        if not session:
+            print("Bye.")
+            break
+        user = session.user
+        ok(f"Welcome back, {user.full_name()} ({user.role}).")
+        info("No menu for this role yet.")
+        services = build_services(repo, session)
+        info("You have been logged out.")
+
+
+def login_screen(auth: AuthService) -> Session | None:
+    while True:
+        username = input("Username [q = quit]: ")
+        if username.lower() == "q":
+            return
+        password = input("Password (press Enter if none): ")
+        try:
+            return auth.login(username, password)
+        except AppError as error:
+            str(error)
+            continue
 
 
 class Services:
-    # TODO add attributes that holds all available services
     def __init__(self):
-        pass
+        self.admin = AdminService()
 
 
 def build_services(repo: Repository, session: Session) -> Services:
     # TODO create instance of Services that bundles all services for the menus (e.g. s.admin)
+
     raise NotImplementedError
 
 

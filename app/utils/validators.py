@@ -1,9 +1,11 @@
 """P2: input validation helpers."""
 
 import re
+from datetime import date
 
 from app.utils.errors import ValidationError
 from app.utils.constants import MOOD_LEVELS, CONDITIONS
+from app.utils.dates import date_from_str
 
 _CONDITIONS_BY_LOWER = {c.lower(): c for c in CONDITIONS}
 
@@ -194,3 +196,20 @@ def validate_int(value: str, lo: int | None = None, hi: int | None = None) -> in
             raise ValidationError(f"Please enter a number equal to or lower {hi}.")
 
     return integer
+
+
+def validate_date(value: str) -> date:
+    """This function validates that a date is in format YYYY-MM-DD and returns a given date.
+
+    Args:
+        value: the date to be validated.
+
+    Returns:
+        The validated date.
+
+    Raises:
+        ValidationError: If the value cannot be converted to a date."""
+    try:
+        return date_from_str(value.strip())
+    except ValueError:
+        raise ValidationError("Please enter dates as YYYY-MM-DD.") from None

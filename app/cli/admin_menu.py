@@ -1,5 +1,6 @@
 from __future__ import annotations
-from app.cli import prompts
+
+from app.cli.prompts import Back, print_menu, ask_int, fail
 from app.utils import errors
 
 
@@ -7,15 +8,15 @@ def run(session: Session, s: Services) -> None:
     # TODO add dictionary with all available admin actions
 
     while True:
-        # TODO print action menu
+        print_menu("ADMIN MENU", {0: "Log out"})
         # TODO update once options are available
-        choice = prompts.ask_int("Enter 0", 0, 0)
+        choice = ask_int("Choose [0]: ", 0, 0)
         if choice == 0:
             return
         try:
             # TODO run selected action
             pass
-        except prompts.Back:
+        except Back:
             continue
         except errors.AppError as e:
-            prompts.fail(str(e))
+            fail(str(e))

@@ -20,7 +20,12 @@ def run(repo: Repository) -> None:
             break
         user = session.user
         ok(f"Welcome back, {user.full_name()} ({user.role}).")
-        info("No menu for this role yet.")
+        user_menu = ROLE_MENUS.get(user.role)
+        if user_menu:
+            service = build_services(repo, session)
+            user_menu(session, service)
+        else:
+            info("No menu for this role yet.")
         info("You have been logged out.")
 
 
@@ -39,13 +44,16 @@ def login_screen(auth: AuthService) -> Session | None:
 
 class Services:
     def __init__(self):
-        self.admin = AdminService()
+        self.admin = None
 
 
 def build_services(repo: Repository, session: Session) -> Services:
     # TODO create instance of Services that bundles all services for the menus (e.g. s.admin)
+    service = Services()
+    if session.user.role == "admin":
+        service.admin = AdminService(repo, session)
 
-    raise NotImplementedError
+    return service
 
 
 ROLE_MENUS = {

@@ -186,6 +186,11 @@ def validate_int(value: str, lo: int | None = None, hi: int | None = None) -> in
         raise ValidationError("Please enter a whole number.") from None
 
     if (lo is not None and integer < lo) or (hi is not None and integer > hi):
-        raise ValidationError(f"Please enter a number between {lo} and {hi}.")
+        if lo and hi:
+            raise ValidationError(f"Please enter a number between {lo} and {hi}.")
+        elif not hi:
+            raise ValidationError(f"Please enter a number equal to or higher {lo}.")
+        else:
+            raise ValidationError(f"Please enter a number equal to or lower {hi}.")
 
     return integer

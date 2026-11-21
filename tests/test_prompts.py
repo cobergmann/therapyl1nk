@@ -167,10 +167,10 @@ class TestAskMultiChoice(PromptTestCase):
         self.assertEqual(ask_multi_choice("Choose: ", self.OPTIONS), [1])
         self.assertEqual(mock_input.call_count, 2)
 
-    @patch("builtins.input", side_effect=["abc", "2"])
+    @patch("builtins.input", side_effect=["abc", ",,,", "  ,    ,", "2"])
     def test_an_answer_without_numbers_reprompts(self, mock_input):
         self.assertEqual(ask_multi_choice("Choose: ", self.OPTIONS), [1])
-        self.assertEqual(mock_input.call_count, 2)
+        self.assertEqual(mock_input.call_count, 4)
 
     @patch("builtins.input", side_effect=["1, banana, 3", "2"])
     def test_an_answer_with_a_non_numeric_part_reprompts(self, mock_input):

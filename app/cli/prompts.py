@@ -72,6 +72,8 @@ def _parse_choices(raw: str, count: int) -> list[int]:
         )  # display starts at 1 but code reads from 0
         if index not in chosen:
             chosen.append(index)
+    if not chosen:  # user might give us an empty choice (e.g. ",,,")
+        raise ValidationError("Please select at least one option.")
     return sorted(chosen)
 
 

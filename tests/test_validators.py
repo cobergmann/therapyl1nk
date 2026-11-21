@@ -188,6 +188,16 @@ class TestValidateInt(unittest.TestCase):
     def test_None_is_rejected(self):
         self.assertRaises(ValidationError, validate_int, None)
 
+    def test_zero_bounds_are_reported_as_a_range(self):
+        with self.assertRaises(ValidationError) as ctx:
+            validate_int("1", 0, 0)
+        self.assertIn("between 0 and 0", str(ctx.exception))
+
+    def test_upper_bound_of_zero_does_not_mention_none(self):
+        with self.assertRaises(ValidationError) as ctx:
+            validate_int("1", None, 0)
+        self.assertNotIn("None", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

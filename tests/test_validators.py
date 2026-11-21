@@ -207,8 +207,10 @@ class TestValidateDate(unittest.TestCase):
     def test_a_valid_date_is_returned_as_date(self):
         self.assertEqual(validate_date("1999-12-31"), date(1999, 12, 31))
 
-    def test_an_invalid_date_is_rejected(self):
-        self.assertRaises(ValidationError, validate_date, "31-12-1999")
+    def test_invalid_dates_are_rejected(self):
+        for bad in ["31-12-1999", "2020-13-01", "2026-02-30"]:
+            with self.subTest(name=bad):
+                self.assertRaises(ValidationError, validate_date, bad)
 
 
 if __name__ == "__main__":

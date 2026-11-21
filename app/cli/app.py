@@ -21,7 +21,6 @@ def run(repo: Repository) -> None:
         user = session.user
         ok(f"Welcome back, {user.full_name()} ({user.role}).")
         info("No menu for this role yet.")
-        services = build_services(repo, session)
         info("You have been logged out.")
 
 
@@ -34,7 +33,7 @@ def login_screen(auth: AuthService) -> Session | None:
         try:
             return auth.login(username, password)
         except AppError as error:
-            str(error)
+            fail(str(error))
             continue
 
 

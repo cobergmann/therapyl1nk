@@ -1,6 +1,8 @@
 """P2: input validation."""
 
 import unittest
+from datetime import date
+
 from app.utils.errors import ValidationError
 from app.utils.validators import (
     validate_name,
@@ -9,6 +11,7 @@ from app.utils.validators import (
     validate_conditions,
     validate_text,
     validate_int,
+    validate_date,
 )
 
 
@@ -197,6 +200,15 @@ class TestValidateInt(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             validate_int("1", None, 0)
         self.assertNotIn("None", str(ctx.exception))
+
+
+class TestValidateDate(unittest.TestCase):
+
+    def test_a_valid_date_is_returned_as_date(self):
+        self.assertEqual(validate_date("1999-12-31"), date(1999, 12, 31))
+
+    def test_an_invalid_date_is_rejected(self):
+        self.assertRaises(ValidationError, validate_date, "31-12-1999")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,12 @@ from datetime import date
 from typing import Any
 
 from app.utils.errors import ValidationError
-from app.utils.validators import validate_email, validate_text, validate_int
+from app.utils.validators import (
+    validate_email,
+    validate_text,
+    validate_int,
+    validate_date,
+)
 
 
 class Back(Exception):
@@ -77,9 +82,8 @@ def _parse_choices(raw: str, count: int) -> list[int]:
     return sorted(chosen)
 
 
-def ask_date(prompt: str) -> date:
-    # TODO wait for utils/dates.py
-    raise NotImplementedError
+def ask_date(prompt: str, optional: bool = False) -> date:
+    return ask(prompt, validate_date, optional)
 
 
 def ask_yes_no(prompt: str, default: bool = False) -> bool:

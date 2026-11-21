@@ -6,6 +6,7 @@ DISCLAIMER: Some of the contents of this file have been written with the assista
 import io
 import unittest
 from unittest.mock import patch
+from datetime import date
 
 from app.cli.prompts import (
     Back,
@@ -16,6 +17,7 @@ from app.cli.prompts import (
     ask_multi_choice,
     ask_multiline,
     ask_text,
+    ask_date,
     ask_yes_no,
     print_menu,
     show_table,
@@ -269,6 +271,20 @@ class TestPrintMenu(PromptTestCase):
     def test_the_keys_of_the_dictionary_are_used_as_shown(self):
         print_menu("Menu", {7: "Seventh"})
         self.assertIn("7 Seventh", self.output)
+
+
+class TestAskDate(PromptTestCase):
+
+    @patch("builtins.input", side_effect=["2026-11-26"])
+    def test_a_valid_date_is_returned_as_date(self, _):
+        self.assertEqual(ask_date("Date: "), date(2026, 11, 26))
+
+    @patch(
+        "builtins.input", side_effect=["26. November 2026", "26.11.2026", "2026-11-26"]
+    )
+    def test_an_invalid_text_reprompts(self, mock_input):
+        self.assertEqual(ask_date("Date: "), date(2026, 11, 26))
+        self.assertEqual(mock_input.call_count, 3)
 
 
 if __name__ == "__main__":

@@ -113,6 +113,7 @@ person at the terminal, so a menu can print `str(error)` without rewording it.
 | `validate_mood_level(value)`    | `int`       | Accepts an `int` or the typed text     |
 | `validate_conditions(names)`    | `list[str]` | Trims, de-duplicates, canonical casing |
 | `validate_text(value, max_len)` | `str`       | Trims before measuring the length      |
+| `validate_int(value, lo, hi)`   | `int`       | Accepts an `int` or the typed text     |
 
 `validate_name` accepts letters, spaces, apostrophes and hyphens, and requires
 at least one letter. `validate_email` requires a single `@`, an ASCII local
@@ -122,10 +123,58 @@ trailing, and a dotted domain; the whole address may not exceed 320 characters.
 `app/utils/constants.py`. `validate_conditions` matches each name against
 `CONDITIONS` in the same file, ignoring case, and returns the casing used
 there, so a saved condition is always spelled the same way.
+`validate_int` checks a whole number against an optional `lo` and `hi`; both
+bounds are inclusive and either may be omitted.
 
 Empty input raises `ValidationError` in every validator except
 `validate_text`, which returns `""`. A caller that lets a field be left blank
 therefore skips validation itself instead of relying on the validator.
+
+## Prompts
+
+`app/cli/prompts.py` collects input and prints output for every menu. Prompt
+text is the caller's, so a prompt that accepts `q` or allows a blank answer
+says so in the string it passes.
+
+`ask(prompt, validator=None, optional=False)` is the base. It trims the answer,
+repeats the prompt while the answer is blank, returns `None` instead when
+`optional` is set, and raises `Back` if the answer is `q`. A `ValidationError`
+from the validator is printed and the prompt repeats, so a prompt never returns
+a value the validator rejected. `ask_text`, `ask_email` and `ask_int` wrap it
+with the matching validator; `ask_text` defaults to a maximum of 200
+characters, and `ask_int` requires both bounds.
+
+| Function                                | Returns     | Notes                                      |
+| --------------------------------------- | ----------- | ------------------------------------------ |
+| `ask_text(prompt, optional, max_len)`   | `str`       | `max_len` defaults to 200                  |
+| `ask_email(prompt, optional)`           | `str`       |                                            |
+| `ask_int(prompt, lo, hi, optional)`     | `int`       | Both bounds required and inclusive         |
+| `ask_choice(prompt, options)`           | `int`       | One index into `options`                   |
+| `ask_multi_choice(prompt, options)`     | `list[int]` | Indices, de-duplicated and sorted          |
+| `ask_yes_no(prompt, default)`           | `bool`      | A blank answer returns `default`           |
+| `ask_multiline(prompt)`                 | `str`       | Lines joined with `\n`                     |
+
+`ask_text`, `ask_email` and `ask_int` return `None` when `optional` is set and
+the field is left blank, which is how a caller allows an empty value instead of
+relying on the validators.
+
+`ask_choice` and `ask_multi_choice` print the options numbered from 1 and
+return 0-based indices, so `options[result]` is the choice. `ask_multi_choice`
+accepts the numbers separated by commas, spaces or both. Both raise `Back` when
+`options` is empty. `ask_yes_no` accepts `y`, `yes`, `n` and `no` in any case.
+`ask_multiline` reads one line at a time until a blank line and raises `Back`
+if nothing was entered. `ask_date` is not implemented yet; it waits on
+`app/utils/dates.py`.
+
+`show_table(headers, rows)` pads every column to its widest value, counting the
+header, renders `None` as a blank cell, and prints a message instead of an
+empty table when there are no rows. `print_menu(title, options)` prints the
+title and then each key of `options` as the number shown to the user, so the
+menu chooses its own numbering. `ok`, `info`, `warn` and `fail` print a message
+behind `[ok]`, `[i]`, `[!]` and `[x]`.
+
+Menus raise and catch `Back` to abandon the current action and show the menu
+again; `app/cli/admin_menu.py` shows the shape.
 
 ## Errors and startup
 

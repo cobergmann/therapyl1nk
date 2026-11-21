@@ -8,6 +8,7 @@ from app.utils.validators import (
     validate_mood_level,
     validate_conditions,
     validate_text,
+    validate_int,
 )
 
 
@@ -168,6 +169,34 @@ class TestValidateText(unittest.TestCase):
 
     def test_negative_max_len_is_rejected(self):
         self.assertRaises(ValidationError, validate_text, "some text", -1)
+
+
+class TestValidateInt(unittest.TestCase):
+
+    def test_a_valid_integer_is_returned_unchanged(self):
+        self.assertEqual(validate_int("1", 1, 1), 1)
+
+    def test_without_range_a_valid_integer_is_returned_unchanged(self):
+        self.assertEqual(validate_int("120"), 120)
+
+    def test_an_integer_out_of_range_is_rejected(self):
+        self.assertRaises(ValidationError, validate_int, "1", -3, 0)
+
+    def test_a_non_integer_is_rejected(self):
+        self.assertRaises(ValidationError, validate_int, "4.6")
+
+    def test_None_is_rejected(self):
+        self.assertRaises(ValidationError, validate_int, None)
+
+    def test_zero_bounds_are_reported_as_a_range(self):
+        with self.assertRaises(ValidationError) as ctx:
+            validate_int("1", 0, 0)
+        self.assertIn("between 0 and 0", str(ctx.exception))
+
+    def test_upper_bound_of_zero_does_not_mention_none(self):
+        with self.assertRaises(ValidationError) as ctx:
+            validate_int("1", None, 0)
+        self.assertNotIn("None", str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,60 @@
+"""P2: admin services."""
+
+from tests.base import RepoTestCase
+from app.utils.errors import NotFound, PermissionDenied
+from app.services.admin import AdminService
+
+
+class AdminTestCase(RepoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.admin = AdminService(self.repo, self.login("admin"))
+
+
+class TestPermissionGuard(RepoTestCase):
+    def test_non_admin_user_is_denied(self):
+        self.assertRaises(
+            PermissionDenied, AdminService, self.repo, self.login("patient1")
+        )
+
+
+class TestListing(AdminTestCase):
+
+    def test_disabled_patient_is_listed(self):
+        patient_count = len(self.admin.list_patients())
+        patient = self.repo.get_user_by_username("patient1")
+        patient["is_disabled"] = True
+        self.repo.update("users", patient)
+        self.assertEqual(len(self.admin.list_patients()), patient_count)
+
+    def test_disabled_mhwp_is_listed(self):
+        mhwp_count = len(self.admin.list_mhwps())
+        mhwp = self.repo.get_user_by_username("mhwp1")
+        mhwp["is_disabled"] = True
+        self.repo.update("users", mhwp)
+        self.assertEqual(len(self.admin.list_mhwps()), mhwp_count)
+
+
+class TestAllocate(AdminTestCase):
+
+    def test_new_mhwp_is_updated(self):
+        patient_id = self.repo.get_user_by_username("patient1")["id"]
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.admin.allocate(patient_id, mhwp_id)
+        new_mhwp_id = self.repo.get_user_by_username("patient1")["mhwp_id"]
+        self.assertEqual(new_mhwp_id, mhwp_id)
+
+    def test_wrong_patient_id_raises(self):
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.assertRaises(NotFound, self.admin.allocate, 9999, mhwp_id)
+
+    def test_wrong_mhwp_id_raises(self):
+        patient_id = self.repo.get_user_by_username("patient1")["id"]
+        self.assertRaises(NotFound, self.admin.allocate, patient_id, 9999)
+
+    def test_wrong_role_raises(self):
+        patient_id = self.repo.get_user_by_username("patient1")["id"]
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        for bad in [patient_id, mhwp_id]:
+            with self.subTest(name=bad):
+                self.assertRaises(NotFound, self.admin.allocate, bad, bad)

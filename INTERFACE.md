@@ -40,6 +40,32 @@ Deleting a patient also removes their appointments, moods, journals and
 assessments. Deleting an MHWP removes their appointments and unallocates
 their patients; the patients' records are retained.
 
+## Admin service
+
+`AdminService` in `app/services/admin.py` provides the administrator's user
+listings and allocation. `AdminService(repo, session)` raises
+`PermissionDenied` unless `session.user` is an administrator, so a non-admin
+cannot hold the service at all. `edit_user`, `set_disabled` and `delete_user`
+are currently interface definitions and raise `NotImplementedError`.
+
+| Method                            | Return value                             |
+| --------------------------------- | ---------------------------------------- |
+| `list_patients()`                 | List of `Patient` objects, surname order |
+| `list_mhwps()`                    | List of `MHWP` objects, surname order    |
+| `allocate(patient_id, mhwp_id)`   | Updated `Patient`                        |
+| `edit_user(user_id, **fields)`    | Updated `User`                           |
+| `set_disabled(user_id, disabled)` | Updated `User`                           |
+| `delete_user(user_id)`            | `None`                                   |
+
+Both listings include disabled users, because the administrator needs them in
+order to re-enable an account. `allocate` raises `NotFound` when either ID is
+unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
+patient is refused rather than silently accepted. Reallocating a patient who
+already has an MHWP succeeds and returns normally; asking for confirmation
+belongs to the menu. The allocation is saved before the `Patient` is returned.
+Writes call `_require_active()`, so a disabled administrator is refused,
+while the listings remain available.
+
 ## Patient service
 
 `PatientService` in `app/services/patient.py` specifies patient profile,

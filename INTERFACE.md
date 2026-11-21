@@ -114,6 +114,7 @@ person at the terminal, so a menu can print `str(error)` without rewording it.
 | `validate_conditions(names)`    | `list[str]` | Trims, de-duplicates, canonical casing |
 | `validate_text(value, max_len)` | `str`       | Trims before measuring the length      |
 | `validate_int(value, lo, hi)`   | `int`       | Accepts an `int` or the typed text     |
+| `validate_date(value)`          | `date`      | Trims surrounding whitespace           |
 
 `validate_name` accepts letters, spaces, apostrophes and hyphens, and requires
 at least one letter. `validate_email` requires a single `@`, an ASCII local
@@ -125,6 +126,8 @@ trailing, and a dotted domain; the whole address may not exceed 320 characters.
 there, so a saved condition is always spelled the same way.
 `validate_int` checks a whole number against an optional `lo` and `hi`; both
 bounds are inclusive and either may be omitted.
+`validate_date` reads a `YYYY-MM-DD` date and refuses a date that does not
+exist, such as `2026-02-30`.
 
 Empty input raises `ValidationError` in every validator except
 `validate_text`, which returns `""`. A caller that lets a field be left blank
@@ -153,18 +156,19 @@ characters, and `ask_int` requires both bounds.
 | `ask_multi_choice(prompt, options)`     | `list[int]` | Indices, de-duplicated and sorted          |
 | `ask_yes_no(prompt, default)`           | `bool`      | A blank answer returns `default`           |
 | `ask_multiline(prompt)`                 | `str`       | Lines joined with `\n`                     |
+| `ask_date(prompt, optional)`            | `date`      | A `YYYY-MM-DD` date                        |
 
-`ask_text`, `ask_email` and `ask_int` return `None` when `optional` is set and
-the field is left blank, which is how a caller allows an empty value instead of
-relying on the validators.
+`ask_text`, `ask_email`, `ask_int` and `ask_date` return `None` when `optional`
+is set and the field is left blank, which is how a caller allows an empty value
+instead of relying on the validators.
 
 `ask_choice` and `ask_multi_choice` print the options numbered from 1 and
 return 0-based indices, so `options[result]` is the choice. `ask_multi_choice`
 accepts the numbers separated by commas, spaces or both. Both raise `Back` when
 `options` is empty. `ask_yes_no` accepts `y`, `yes`, `n` and `no` in any case.
 `ask_multiline` reads one line at a time until a blank line and raises `Back`
-if nothing was entered. `ask_date` is not implemented yet; it waits on
-`app/utils/dates.py`.
+if nothing was entered. `ask_date` returns a `date`, not a string, so a caller
+that saves it converts it with the helpers below.
 
 `show_table(headers, rows)` pads every column to its widest value, counting the
 header, renders `None` as a blank cell, and prints a message instead of an
@@ -175,6 +179,27 @@ behind `[ok]`, `[i]`, `[!]` and `[x]`.
 
 Menus raise and catch `Back` to abandon the current action and show the menu
 again; `app/cli/admin_menu.py` shows the shape.
+
+## Dates
+
+`app/utils/dates.py` converts between the stored strings and `date` or
+`datetime` objects. Records hold the strings; services and menus work with the
+objects, so a value is converted once on the way in and once on the way out.
+
+| Function                  | Returns    | Format                        |
+| ------------------------- | ---------- | ----------------------------- |
+| `today_str()`             | `str`      | `DATE_FMT`, today             |
+| `now_str()`               | `str`      | `DATETIME_FMT`, now           |
+| `date_from_str(s)`        | `date`     | Reads `DATE_FMT`              |
+| `datetime_from_str(s)`    | `datetime` | Reads `DATETIME_FMT`          |
+| `datetime_to_str(dt)`     | `str`      | Writes `DATETIME_FMT`         |
+| `week_start(d)`           | `date`     | The Monday of that week       |
+| `human(dt)`               | `str`      | `Sat 21 Nov 2026 14:30`       |
+
+`date_from_str` and `datetime_from_str` raise `ValueError` for anything they
+cannot read, which `validate_date` turns into a `ValidationError` for the
+prompts. `week_start` is the Monday the admin summary counts a week from, so a
+week runs Monday to Sunday. `human` is for display only; never save its output.
 
 ## Errors and startup
 

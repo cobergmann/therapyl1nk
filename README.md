@@ -53,9 +53,9 @@ All passwords are empty: press Enter at the password prompt. Type `q` at the use
 
 ## Current functionality
 
-Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested, but no menu uses them yet. Data is saved in `data/` and persists between runs.
+Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The CLI menus are still placeholders. After a successful login, the program shows the user's name and role, prints a menu placeholder, and returns to the login prompt. Other application features will be connected as they are implemented.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu is connected and can allocate a patient to an MHWP; patient and MHWP logins report that their menu is not available yet and return to the login prompt. Logging out returns to the login prompt, so another user can sign in without restarting. Remaining features will be connected to their menus as they are implemented.
 
 ## Reset demo data
 
@@ -81,11 +81,11 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [x] All user types should be able to login/logout using a username and password pair (see note 1 below).
 
-  <sub>**Code:** [`app/services/auth.py`](app/services/auth.py), [`main.py`](main.py).</sub>
+  <sub>**Code:** [`app/services/auth.py`](app/services/auth.py), [`app/cli/app.py`](app/cli/app.py).</sub>
 
 #### (a) The admin
 
-- [ ] **a.** Allocates registered patients to registered MHWPs. One MHWP per patient.
+- [x] **a.** Allocates registered patients to registered MHWPs. One MHWP per patient.
 
   <sub>**Plan:** A patient has exactly one MHWP; reallocating asks for confirmation; unallocated patients are listed separately in the summary</sub>
 
@@ -207,7 +207,7 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 ```text
 therapyl1nk/
-├── main.py          # startup, login loop and reset command
+├── main.py          # startup, demo data and reset command
 ├── README.md
 ├── INTERFACE.md     # shared interfaces between modules
 ├── app/
@@ -237,7 +237,7 @@ therapyl1nk/
 │   │   ├── mhwp.py
 │   │   ├── patient.py
 │   │   └── resources.py
-│   ├── cli/         # shared prompts and role menus
+│   ├── cli/         # application loop, shared prompts and role menus
 │   │   ├── admin_menu.py
 │   │   ├── app.py
 │   │   ├── calendar_view.py

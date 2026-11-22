@@ -24,7 +24,7 @@ def ask(prompt: str, validator=None, optional: bool = False) -> Any:
                 return None
             warn("Input required.")
             continue
-        if raw == "q":  # prompt says "q to go back"
+        if raw.lower() == "q":  # prompt says "q to go back"
             raise Back
         if validator is None:
             return raw

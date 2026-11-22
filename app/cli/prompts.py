@@ -50,14 +50,14 @@ def ask_email(prompt: str, optional: bool = False) -> str | None:
 
 
 def ask_conditions(prompt: str, optional: bool = False) -> list[str] | None:
-    options = CONDITIONS + ["(none)"]
+    options = CONDITIONS + ["(none)"]  # added for overwriting
     _print_options(options)
     return ask(prompt, lambda raw: _conditions_from_raw(raw, options), optional)
 
 
 def _conditions_from_raw(raw: str, options: list[str]) -> list[str]:
     indices = _parse_choices(raw, len(options))
-    if len(options) - 1 in indices:
+    if len(options) - 1 in indices:  # this represents the (none) condition which clears
         if len(indices) > 1:
             raise ValidationError("Select conditions, or (none), but not both.")
         else:

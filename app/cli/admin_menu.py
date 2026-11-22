@@ -1,22 +1,70 @@
 from __future__ import annotations
+from typing import TYPE_CHECKING
 
-from app.cli.prompts import Back, print_menu, ask_int, fail
-from app.utils import errors
+from app.cli.prompts import (
+    Back,
+    print_menu,
+    ask_int,
+    fail,
+    ask_choice,
+    ok,
+    ask_yes_no,
+)
+from app.utils.errors import AppError
+
+if TYPE_CHECKING:  # needed to prevent circular imports
+    from app.cli.app import Services
 
 
-def run(session: Session, s: Services) -> None:
-    # TODO add dictionary with all available admin actions
+def run(s: Services) -> None:
+    action_menu = {
+        1: ("Allocate a patient to an MHWP", allocate_action),
+        0: ("Log out", None),
+    }
 
     while True:
-        print_menu("ADMIN MENU", {0: "Log out"})
+        print_menu(
+            "ADMIN MENU",
+            {key: label for key, (label, handler) in action_menu.items()},
+        )
         # TODO update once options are available
-        choice = ask_int("Choose [0]: ", 0, 0)
+        choice = ask_int(
+            f"Choose [{min(action_menu)}-{max(action_menu)}]: ",
+            min(action_menu),
+            max(action_menu),
+        )
         if choice == 0:
             return
         try:
-            # TODO run selected action
-            pass
+            action_menu[choice][1](s)
         except Back:
             continue
-        except errors.AppError as e:
+        except AppError as e:
             fail(str(e))
+
+
+def allocate_action(s: Services):
+    patients = s.admin.list_patients()
+    mhwps = s.admin.list_mhwps()
+    mhwp_names = {mhwp.id: f"Dr {mhwp.first_name} {mhwp.last_name}" for mhwp in mhwps}
+    selected_patient_index = ask_choice(
+        f"Which patient? [1-{len(patients)}, q to go back]: ",
+        [
+            f"{patient.username} {patient.first_name} {patient.last_name}    ->  {mhwp_names.get(patient.mhwp_id,'(unallocated)')}"
+            for patient in patients
+        ],
+    )
+    selected_patient = patients[selected_patient_index]
+    if selected_patient.mhwp_id:
+        resume = ask_yes_no("Patient is already assigned. Continue? [y/N]: ")
+        if not resume:
+            return
+    selected_mhwp_index = ask_choice(
+        f"Allocate {selected_patient.first_name} {selected_patient.last_name} to? [1-{len(mhwps)}, q to go back]: ",
+        [f"{mhwp.username}    Dr {mhwp.first_name} {mhwp.last_name}" for mhwp in mhwps],
+    )
+    selected_mhwp = mhwps[selected_mhwp_index]
+    s.admin.allocate(selected_patient.id, selected_mhwp.id)
+    ok(
+        f"{selected_patient.first_name} {selected_patient.last_name} is now assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
+    )

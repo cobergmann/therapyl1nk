@@ -23,7 +23,7 @@ def run(repo: Repository) -> None:
         user_menu = ROLE_MENUS.get(user.role)
         if user_menu:
             service = build_services(repo, session)
-            user_menu(session, service)
+            user_menu(service)
         else:
             info("No menu for this role yet.")
         info("You have been logged out.")

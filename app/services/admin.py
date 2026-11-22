@@ -16,12 +16,12 @@ _VALIDATORS = {
     "email": validate_email,
     "emergency_email": validate_email,
     "conditions": validate_conditions,
-    "specialistaion": lambda v: validate_text(v, 100),
+    "specialisation": lambda v: validate_text(v, 100),
 }
 
 _EDITABLE = {
     "mhwp": {"first_name", "last_name", "email", "specialisation"},
-    "patient": {"first_name", "last_name", "email", "conditions"},
+    "patient": {"first_name", "last_name", "email", "emergency_email", "conditions"},
 }
 
 

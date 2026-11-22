@@ -36,7 +36,7 @@ def run(s: Services) -> None:
             )
         except (
             Back
-        ):  # "q" for back is not accepted; handle similiar ot other letters instead
+        ):  # quickfix: "q" for back is not accepted; handle similiar ot other letters instead
             warn("Please enter a whole number.")
             continue
         if choice == 0:

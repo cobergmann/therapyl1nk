@@ -9,6 +9,7 @@ from app.cli.prompts import (
     ask_choice,
     ok,
     ask_yes_no,
+    warn,
 )
 from app.utils.errors import AppError
 
@@ -27,12 +28,17 @@ def run(s: Services) -> None:
             "ADMIN MENU",
             {key: label for key, (label, handler) in action_menu.items()},
         )
-        # TODO update once options are available
-        choice = ask_int(
-            f"Choose [{min(action_menu)}-{max(action_menu)}]: ",
-            min(action_menu),
-            max(action_menu),
-        )
+        try:
+            choice = ask_int(
+                f"Choose [{min(action_menu)}-{max(action_menu)}]: ",
+                min(action_menu),
+                max(action_menu),
+            )
+        except (
+            Back
+        ):  # "q" for back is not accepted; handle similiar ot other letters instead
+            warn("Please enter a whole number.")
+            continue
         if choice == 0:
             return
         try:

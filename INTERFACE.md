@@ -126,6 +126,32 @@ returns assessment history.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
 
+## Application loop
+
+`run(repo)` in `app/cli/app.py` is the application loop. `main()` prepares the
+data folder and the demo users and then calls it, so `main.py` holds no menu
+code. The loop asks for a login, opens the menu for that user's role, and
+returns to the login prompt when the menu is left, so a second user can sign in
+without restarting. `q` at the username prompt ends the program.
+
+`login_screen(auth)` repeats the login prompt until it has a `Session` and
+returns `None` when the user types `q`. It catches `AppError`, not `AuthError`
+alone, because a damaged saved record raises `DataFileError` while the user is
+being looked up; the message is printed and the prompt repeats.
+
+`Services` bundles the services a menu may use, one attribute per role, holding
+`None` for a role the logged-in user does not have.
+`build_services(repo, session)` constructs only the services that user's role
+allows, so the `PermissionDenied` check in each service's constructor is crossed
+once, at login, instead of on every action. `ROLE_MENUS` maps a role name to
+that role's menu function; a role with no entry is told that its menu is not
+available yet.
+
+Every role menu exposes `run(s: Services)` and takes no other argument. A menu
+that needs the logged-in user reads it from the service it already holds, such
+as `s.admin.user`, because `BaseService` stores the session. Menus therefore
+never repeat a permission check that `build_services` has already made.
+
 ## Validation
 
 `app/utils/validators.py` holds the shared input validators. Each one returns
@@ -237,8 +263,8 @@ initialises the data folder and creates demo users on the first run.
 `--reset` requires `y` or `yes` before clearing all collections, including
 assessments, and restoring demo users.
 
-Normal startup currently uses a login loop and a menu placeholder in `main.py`.
-The CLI menu loop in `app/cli/app.py` is still to be connected.
+Normal startup hands over to `run(repo)` in `app/cli/app.py`; see
+*Application loop* above.
 
 ## Types and date formats
 

@@ -45,8 +45,8 @@ their patients; the patients' records are retained.
 `AdminService` in `app/services/admin.py` provides the administrator's user
 listings and allocation. `AdminService(repo, session)` raises
 `PermissionDenied` unless `session.user` is an administrator, so a non-admin
-cannot hold the service at all. `set_disabled` and `delete_user` are currently
-interface definitions and raise `NotImplementedError`.
+cannot hold the service at all. `delete_user` is currently an interface
+definition and raises `NotImplementedError`.
 
 | Method                            | Return value                             |
 | --------------------------------- | ---------------------------------------- |
@@ -63,8 +63,10 @@ unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
 patient is refused rather than silently accepted. Reallocating a patient who
 already has an MHWP succeeds and returns normally; asking for confirmation
 belongs to the menu. The allocation is saved before the `Patient` is returned.
-Writes call `_require_active()`, so a disabled administrator is refused,
-while the listings remain available.
+Writes call `_require_active()`, so a disabled administrator is refused with
+`PermissionDenied`, while `list_patients` and `list_mhwps` do not call it and
+stay available: a disabled user can still log in and read, and only changes are
+refused.
 
 `edit_user` takes the fields as keyword arguments and changes only the ones it
 is given, so an absent field keeps its current value. Each role has its own set
@@ -131,6 +133,14 @@ Sensitive authentication information, including password hashes and salts, is ex
 The service-layer methods have been implemented. Unit tests currently cover patient retrieval, condition updates and note creation.
 
 Integration with the command-line records menu is still pending.
+`set_disabled` sets `is_disabled` to the value it is given, so the same call
+disables and re-enables, and the menu decides which. An unknown `user_id`
+raises `NotFound`, and a user whose role is `admin` raises `ValidationError`:
+an administrator who disabled themselves could not undo it, and the brief asks
+only for MHWPs and patients to be disabled. A disabled user keeps their
+records, their allocation and their appointments, and `auth.py` still lets them
+log in. Refusing their changes is each service's own job, through
+`_require_active()` in `app/services/base.py`.
 
 ## Patient service
 

@@ -32,7 +32,6 @@ class AdminService(BaseService):
         self._require_role("admin")
 
     def list_patients(self) -> list[Patient]:
-        self._require_active()
         return sorted(
             [
                 user_from_dict(patient)
@@ -42,7 +41,6 @@ class AdminService(BaseService):
         )
 
     def list_mhwps(self) -> list[MHWP]:
-        self._require_active()
         return sorted(
             [user_from_dict(mhwp) for mhwp in self.repo.find("users", role="mhwp")],
             key=lambda x: x.last_name,

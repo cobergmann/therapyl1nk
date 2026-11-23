@@ -44,20 +44,42 @@ class TestAllocate(AdminTestCase):
         new_mhwp_id = self.repo.get_user_by_username("patient1")["mhwp_id"]
         self.assertEqual(new_mhwp_id, mhwp_id)
 
-    def test_wrong_patient_id_raises(self):
+    def test_wrong_patient_id_is_rejected(self):
         mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
         self.assertRaises(NotFound, self.admin.allocate, 9999, mhwp_id)
 
-    def test_wrong_mhwp_id_raises(self):
+    def test_wrong_mhwp_id_is_rejected(self):
         patient_id = self.repo.get_user_by_username("patient1")["id"]
         self.assertRaises(NotFound, self.admin.allocate, patient_id, 9999)
 
-    def test_wrong_role_raises(self):
+    def test_wrong_role_is_rejected(self):
         patient_id = self.repo.get_user_by_username("patient1")["id"]
         mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
         for bad in [patient_id, mhwp_id]:
             with self.subTest(name=bad):
                 self.assertRaises(NotFound, self.admin.allocate, bad, bad)
+
+
+class TestEditUser(AdminTestCase):
+
+    def test_unknown_id_is_rejected(self):
+        self.assertRaises(NotFound, self.admin.edit_user, 9999, name="Helga")
+
+    def test_unknown_field_is_rejected(self):
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.assertRaises(ValidationError, self.admin.edit_user, mhwp_id, age=27)
+
+    def test_unrelated_field_is_rejected(self):
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.assertRaises(
+            ValidationError, self.admin.edit_user, mhwp_id, conditions="Stress"
+        )
+
+    def test_invalid_name_is_rejected(self):
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.assertRaises(
+            ValidationError, self.admin.edit_user, mhwp_id, first_name="C0nrad"
+        )
 
 
 class TestSetDisabled(AdminTestCase):
@@ -77,3 +99,9 @@ class TestSetDisabled(AdminTestCase):
         username = "admin"
         user_id = self.repo.get_user_by_username(username)["id"]
         self.assertRaises(ValidationError, self.admin.set_disabled, user_id, True)
+
+    def test_a_disabled_user_is_denied_writes(self):
+        self.admin.user.is_disabled = True
+        username = "patient1"
+        user_id = self.repo.get_user_by_username(username)["id"]
+        self.assertRaises(PermissionDenied, self.admin.set_disabled, user_id, True)

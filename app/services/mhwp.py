@@ -1,22 +1,140 @@
+
 from __future__ import annotations
 
 from app.models.user import Patient
 from app.services.base import BaseService
+from app.utils.dates import today_str
+from app.utils.errors import NotFound, PermissionDenied, ValidationError
+from app.utils.validators import validate_conditions, validate_text
 
 
 class MHWPService(BaseService):
+
+    def _allocated_patient(self, patient_id: int) -> Patient:
+        """Get a patient only if they are allocated to this MHWP."""
+        self._require_role("mhwp")
+
+        data = self.repo.get("users", patient_id)
+
+        if data is None or data.get("role") != "patient":
+            raise NotFound("Patient not found.")
+
+        if data.get("mhwp_id") != self.user.id:
+            raise PermissionDenied(
+                "You can only access patients allocated to you."
+            )
+
+        return Patient.from_dict(data)
+
     def my_patients(self) -> list[Patient]:
         """Return patients allocated to this MHWP."""
-        raise NotImplementedError
+        self._require_role("mhwp")
 
-    def set_conditions(self, patient_id: int, conditions: list[str]) -> Patient:
+        records = self.repo.find(
+            "users",
+            role="patient",
+            mhwp_id=self.user.id
+        )
+
+        patients = [Patient.from_dict(data) for data in records]
+
+        return sorted(
+            patients,
+            key=lambda patient: (
+                patient.last_name.lower(),
+                patient.first_name.lower(),
+                patient.id,
+            ),
+        )
+
+    def set_conditions(
+        self, patient_id: int, conditions: list[str]
+    ) -> Patient:
         """Validate and save conditions for an allocated patient."""
-        raise NotImplementedError
+        self._require_active()
+        patient = self._allocated_patient(patient_id)
+
+        if not isinstance(conditions, list) or any(
+            not isinstance(condition, str) for condition in conditions
+        ):
+            raise ValidationError(
+                "Conditions must be a list of condition names."
+            )
+
+        validated = validate_conditions(conditions)
+
+        # Remove duplicates while keeping the original order.
+        patient.conditions = list(dict.fromkeys(validated))
+
+        self.repo.update("users", patient.to_dict())
+
+        return patient
 
     def add_note(self, patient_id: int, text: str) -> Patient:
-        """Append a dated, attributed note to an allocated patient's record."""
-        raise NotImplementedError
+        """Append a dated, attributed note to a patient's record."""
+        self._require_active()
+        patient = self._allocated_patient(patient_id)
+
+        if not isinstance(text, str):
+            raise ValidationError("The note must be text.")
+
+        note_text = validate_text(text, max_len=5000)
+
+        if not note_text.strip():
+            raise ValidationError("The note cannot be empty.")
+
+        patient.notes.append(
+            {
+                "date": today_str(),
+                "author": self.user.full_name,
+                "text": note_text,
+            }
+        )
+
+        self.repo.update("users", patient.to_dict())
+
+        return patient
 
     def record(self, patient_id: int) -> dict:
-        """Return patient details, conditions, notes, recent moods and assessment history."""
-        raise NotImplementedError
+        """Return patient details, notes, moods and assessments."""
+        patient = self._allocated_patient(patient_id)
+
+        moods = self.repo.find(
+            "moods",
+            patient_id=patient.id
+        )
+
+        recent_moods = sorted(
+            moods,
+            key=lambda entry: (
+                entry.get("date", ""),
+                entry.get("created_at", "")
+            ),
+            reverse=True,
+        )[:5]
+
+        assessments = sorted(
+            self.repo.find(
+                "assessments",
+                patient_id=patient.id
+            ),
+            key=lambda entry: entry.get("taken_at", ""),
+            reverse=True,
+        )
+
+        # Return only details needed by the records menu.
+        # Never expose password hashes or salts.
+        return {
+            "patient": {
+                "id": patient.id,
+                "username": patient.username,
+                "full_name": patient.full_name,
+                "email": patient.email,
+                "emergency_email": patient.emergency_email,
+                "mhwp_id": patient.mhwp_id,
+            },
+            "conditions": list(patient.conditions),
+            "notes": list(patient.notes),
+            "recent_moods": recent_moods,
+            "assessments": assessments,
+        }

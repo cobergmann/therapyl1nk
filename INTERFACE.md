@@ -66,6 +66,61 @@ belongs to the menu. The allocation is saved before the `Patient` is returned.
 Writes call `_require_active()`, so a disabled administrator is refused,
 while the listings remain available.
 
+## MHWP service
+
+`MHWPService` in `app/services/mhwp.py` manages patient records for Mental Health and Wellbeing Practitioners (MHWPs).
+
+The service allows practitioners to retrieve their allocated patients, update predefined mental health conditions, add clinical notes and access patient records.
+
+| Method                                   | Return value                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `my_patients()`                          | List of allocated `Patient` objects, sorted alphabetically by surname |
+| `set_conditions(patient_id, conditions)` | Updated `Patient`                                                     |
+| `add_note(patient_id, text)`             | Updated `Patient`                                                     |
+| `record(patient_id)`                     | Dictionary containing patient details and clinical history            |
+
+### Access control
+
+All methods require the authenticated user to have the MHWP role. Practitioners can only access patients allocated to them.
+
+- `NotFound` is raised when a patient does not exist.
+- `PermissionDenied` is raised when a patient is not allocated to the practitioner.
+- `_require_active()` prevents disabled practitioners from modifying patient records.
+
+### Patient conditions
+
+`set_conditions()` uses `validate_conditions()` to ensure that conditions belong to the predefined list in `app/utils/constants.py`.
+
+Conditions are normalised, duplicates are removed and the updated record is saved through `Repository`.
+
+### Clinical notes
+
+`add_note()` validates the note text and appends a new entry containing:
+
+- `date`: Date the note was created.
+- `author`: Full name of the practitioner.
+- `text`: Validated note content.
+
+Empty notes are rejected. Existing notes are preserved, and changes are saved immediately.
+
+### Patient record retrieval
+
+`record()` returns a dictionary containing:
+
+- Patient details, including name and contact information.
+- Recorded mental health conditions.
+- Previous clinical notes.
+- Five most recent mood entries.
+- Assessment history.
+
+Sensitive authentication information, including password hashes and salts, is excluded from the returned record.
+
+### Implementation status
+
+The service-layer methods have been implemented. Unit tests currently cover patient retrieval, condition updates and note creation.
+
+Integration with the command-line records menu is still pending.
+
 ## Patient service
 
 `PatientService` in `app/services/patient.py` specifies patient profile,
@@ -73,7 +128,7 @@ mood, journal, assigned-MHWP and crisis-check operations. These methods are
 currently interface definitions and raise `NotImplementedError`.
 
 | Method                                                                              | Return value                       |
-| ------------------------------------------------------------------------------------|------------------------------------|
+| ----------------------------------------------------------------------------------- | ---------------------------------- |
 | `update_profile(first_name=None, last_name=None, email=None, emergency_email=None)` | Updated `Patient`                  |
 | `mood_today()`                                                                      | Latest `MoodEntry` today or `None` |
 | `log_mood(level, comment="", overwrite=False)`                                      | `MoodEntry`                        |
@@ -97,12 +152,12 @@ returns `CRISIS_TEXT` at or below its threshold.
 does not require a session. Its methods are currently interface definitions
 and raise `NotImplementedError`.
 
-| Method                             | Return value                    |
-| ---------------------------------- | ------------------------------- |
-| `ResourceService(catalog_path)`    | Initialised service             |
-| `search(keyword)`                  | Matching `Resource` objects     |
-| `open(resource)`                   | `None`                          |
-| `recommend(patient, recent_moods)` | Recommended `Resource` objects  |
+| Method                             | Return value                   |
+| ---------------------------------- | ------------------------------ |
+| `ResourceService(catalog_path)`    | Initialised service            |
+| `search(keyword)`                  | Matching `Resource` objects    |
+| `open(resource)`                   | `None`                         |
+| `recommend(patient, recent_moods)` | Recommended `Resource` objects |
 
 The catalogue path points to the resource JSON catalogue
 (`resources/meditations.json`). Search splits the keyword into words, matches
@@ -199,16 +254,16 @@ a value the validator rejected. `ask_text`, `ask_email` and `ask_int` wrap it
 with the matching validator; `ask_text` defaults to a maximum of 200
 characters, and `ask_int` requires both bounds.
 
-| Function                                | Returns     | Notes                                      |
-| --------------------------------------- | ----------- | ------------------------------------------ |
-| `ask_text(prompt, optional, max_len)`   | `str`       | `max_len` defaults to 200                  |
-| `ask_email(prompt, optional)`           | `str`       |                                            |
-| `ask_int(prompt, lo, hi, optional)`     | `int`       | Both bounds required and inclusive         |
-| `ask_choice(prompt, options)`           | `int`       | One index into `options`                   |
-| `ask_multi_choice(prompt, options)`     | `list[int]` | Indices, de-duplicated and sorted          |
-| `ask_yes_no(prompt, default)`           | `bool`      | A blank answer returns `default`           |
-| `ask_multiline(prompt)`                 | `str`       | Lines joined with `\n`                     |
-| `ask_date(prompt, optional)`            | `date`      | A `YYYY-MM-DD` date                        |
+| Function                              | Returns     | Notes                              |
+| ------------------------------------- | ----------- | ---------------------------------- |
+| `ask_text(prompt, optional, max_len)` | `str`       | `max_len` defaults to 200          |
+| `ask_email(prompt, optional)`         | `str`       |                                    |
+| `ask_int(prompt, lo, hi, optional)`   | `int`       | Both bounds required and inclusive |
+| `ask_choice(prompt, options)`         | `int`       | One index into `options`           |
+| `ask_multi_choice(prompt, options)`   | `list[int]` | Indices, de-duplicated and sorted  |
+| `ask_yes_no(prompt, default)`         | `bool`      | A blank answer returns `default`   |
+| `ask_multiline(prompt)`               | `str`       | Lines joined with `\n`             |
+| `ask_date(prompt, optional)`          | `date`      | A `YYYY-MM-DD` date                |
 
 `ask_text`, `ask_email`, `ask_int` and `ask_date` return `None` when `optional`
 is set and the field is left blank, which is how a caller allows an empty value
@@ -238,15 +293,15 @@ again; `app/cli/admin_menu.py` shows the shape.
 `datetime` objects. Records hold the strings; services and menus work with the
 objects, so a value is converted once on the way in and once on the way out.
 
-| Function                  | Returns    | Format                        |
-| ------------------------- | ---------- | ----------------------------- |
-| `today_str()`             | `str`      | `DATE_FMT`, today             |
-| `now_str()`               | `str`      | `DATETIME_FMT`, now           |
-| `date_from_str(s)`        | `date`     | Reads `DATE_FMT`              |
-| `datetime_from_str(s)`    | `datetime` | Reads `DATETIME_FMT`          |
-| `datetime_to_str(dt)`     | `str`      | Writes `DATETIME_FMT`         |
-| `week_start(d)`           | `date`     | The Monday of that week       |
-| `human(dt)`               | `str`      | `Sat 21 Nov 2026 14:30`       |
+| Function               | Returns    | Format                  |
+| ---------------------- | ---------- | ----------------------- |
+| `today_str()`          | `str`      | `DATE_FMT`, today       |
+| `now_str()`            | `str`      | `DATETIME_FMT`, now     |
+| `date_from_str(s)`     | `date`     | Reads `DATE_FMT`        |
+| `datetime_from_str(s)` | `datetime` | Reads `DATETIME_FMT`    |
+| `datetime_to_str(dt)`  | `str`      | Writes `DATETIME_FMT`   |
+| `week_start(d)`        | `date`     | The Monday of that week |
+| `human(dt)`            | `str`      | `Sat 21 Nov 2026 14:30` |
 
 `date_from_str` and `datetime_from_str` raise `ValueError` for anything they
 cannot read, which `validate_date` turns into a `ValidationError` for the
@@ -264,7 +319,7 @@ initialises the data folder and creates demo users on the first run.
 assessments, and restoring demo users.
 
 Normal startup hands over to `run(repo)` in `app/cli/app.py`; see
-*Application loop* above.
+_Application loop_ above.
 
 ## Types and date formats
 

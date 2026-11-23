@@ -27,6 +27,7 @@ def run(s: Services) -> None:
     action_menu = {
         1: ("Allocate a patient to an MHWP", allocate_action),
         2: ("Edit a user", edit_user_action),
+        3: ("Disable / enable a user", set_disabled_action),
         0: ("Log out", None),
     }
 
@@ -124,4 +125,20 @@ def edit_user_action(s: Services):
         info("No changes made.")
         return
     s.admin.edit_user(selected_user["id"], **changes)
-    info("Changes saved successfully.")
+    ok("Changes saved successfully.")
+
+
+def set_disabled_action(s: Services):
+    all_users = s.admin.list_patients() + s.admin.list_mhwps()
+    selected_user_index = ask_choice(
+        f"Which user? [1-{len(all_users)}, q to go back]: ",
+        [
+            f"{user.first_name} {user.last_name}, {user.role} [{'disabled' if user.is_disabled else 'enabled'}]"
+            for user in all_users
+        ],
+    )
+    selected_user = all_users[selected_user_index].to_dict()
+    s.admin.set_disabled(
+        selected_user["id"], False if selected_user["is_disabled"] else True
+    )
+    ok("Changes saved successfully.")

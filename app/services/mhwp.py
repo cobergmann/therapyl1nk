@@ -86,7 +86,7 @@ class MHWPService(BaseService):
         patient.notes.append(
             {
                 "date": today_str(),
-                "author": self.user.full_name,
+                "author": self.user.full_name(),
                 "text": note_text,
             }
         )

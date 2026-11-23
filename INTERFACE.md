@@ -123,9 +123,10 @@ Integration with the command-line records menu is still pending.
 
 ## Patient service
 
-`PatientService` in `app/services/patient.py` specifies patient profile,
-mood, journal, assigned-MHWP and crisis-check operations. These methods are
-currently interface definitions and raise `NotImplementedError`.
+`PatientService(repo, session)` in `app/services/patient.py` is restricted to
+patient sessions and raises `PermissionDenied` for other roles. Profile updates
+and today's mood lookup are implemented; the remaining methods in the table
+are interface definitions and raise `NotImplementedError`.
 
 | Method                                                                              | Return value                       |
 | ----------------------------------------------------------------------------------- | ---------------------------------- |
@@ -138,13 +139,18 @@ currently interface definitions and raise `NotImplementedError`.
 | `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
 | `crisis_check(level)`                                                               | Crisis message or `None`           |
 
-Profile updates change only provided fields and validate each value; supplied
-email addresses must be valid. Mood history includes today and the preceding
-`days - 1` days. Logging a mood overwrites today's entry only when
-`overwrite=True`; otherwise it creates a new entry. Journal entries are for
-today, replace an existing entry for that day, and validate empty text.
-Journal history is returned most recent first. The crisis-check extension
-returns `CRISIS_TEXT` at or below its threshold.
+`update_profile` requires an active patient, changes only provided fields, and
+validates supplied names and email addresses. It persists the changes and
+updates the session's patient object; it raises `NotFound` if the patient record
+no longer exists. `mood_today` returns `None` when the patient has no mood entry
+for today, or returns the `MoodEntry` with the greatest ID when there are
+multiple entries for today.
+
+The remaining methods' intended behavior is: mood history includes today and
+the preceding `days - 1` days; logging a mood overwrites today's entry only
+when `overwrite=True`; journal entries are for today and replace an existing
+entry for that day; journal history is most recent first; and the crisis-check
+extension returns `CRISIS_TEXT` at or below its threshold.
 
 ## Resource service
 

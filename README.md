@@ -43,11 +43,11 @@ Use `python3` if that is the Python command on your machine. The first run creat
 
 ## Demo accounts
 
-| Role | Usernames |
-|---|---|
-| Administrator | `admin` |
-| MHWP | `mhwp1`, `mhwp2`, `mhwp3` |
-| Patient | `patient1` to `patient8` |
+| Role          | Usernames                 |
+| ------------- | ------------------------- |
+| Administrator | `admin`                   |
+| MHWP          | `mhwp1`, `mhwp2`, `mhwp3` |
+| Patient       | `patient1` to `patient8`  |
 
 All passwords are empty: press Enter at the password prompt. Type `q` at the username prompt to quit, or press `Ctrl+C` to exit.
 
@@ -56,6 +56,8 @@ All passwords are empty: press Enter at the password prompt. Type `q` at the use
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
 The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu is connected and can allocate a patient to an MHWP and edit a patient's or MHWP's details; patient and MHWP logins report that their menu is not available yet and return to the login prompt. Logging out returns to the login prompt, so another user can sign in without restarting. Remaining features will be connected to their menus as they are implemented.
+
+The MHWP patient record management service has been implemented in `app/services/mhwp.py`. It allows practitioners to retrieve their allocated patients, update conditions using a predefined list, append dated and attributed clinical notes, and retrieve patient records containing conditions, notes, recent mood entries and assessment history. Access controls ensure practitioners can only access their allocated patients, while disabled accounts cannot modify records.
 
 ## Reset demo data
 
@@ -93,7 +95,7 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [x] **b.** Edit MHWPs and patients’ information.
 
-  <sub>**Plan:** First and last name and email for both; emergency contact email and conditions for a patient; specialisation for an MHWP. A blank answer keeps the current value, every field is validated in the service as well as at the prompt, and the record is saved immediately. Administrator accounts are not editable.</sub>
+  <sub>**Plan:** First and last name and email for both; emergency contact email and conditions for a patient; specialisation (up to 100 characters) for an MHWP. A blank answer keeps the current value, every field is validated in the service as well as at the prompt, and the record is saved immediately. Administrator accounts are not editable.</sub>
 
   <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 

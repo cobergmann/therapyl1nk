@@ -1,0 +1,331 @@
+from __future__ import annotations
+from dataclasses import dataclass
+from datetime import datetime, date, time, timedelta
+from typing import Optional
+
+from app.models import appointment
+from app.models.appointment import Appointment
+from app.services.base import BaseService
+
+
+@dataclass
+class Slot:
+    start: datetime
+    status: str                      # "free" | "requested" | "confirmed" | "past"
+    appointment_id: Optional[int] = None
+    mine: bool = False               # the current user's own appointment
+
+class BookingService(BaseService):
+    def week_slots(self, mhwp_id: int, week_start: date) -> list[Slot]:
+        """Return all working-hour slots for the selected week, with their statuses."""
+
+    
+        slots = []
+        current_datetime = datetime.now()
+        appointments = self.repo.find("appointments", mhwp_id=mhwp_id)
+
+
+        for i in range(7):
+            slot_date = week_start + timedelta(days=i)
+            for y in range(9, 17):
+                slot_start = datetime.combine(slot_date, time(hour=y))
+
+                if slot_start < current_datetime:
+                    status = "past"
+                else:
+                    status = "free"
+
+                appointment_id = None
+                mine = False
+
+                for appointment in appointments:
+                    appointment_start = datetime.fromisoformat(appointment["start"])
+                    if appointment_start == slot_start and status != "past":
+                        if appointment["status"] == "REQUESTED":
+                            status = "requested"
+                            appointment_id = appointment["id"]
+                        elif appointment["status"] == "CONFIRMED":
+                            status = "confirmed"
+                            appointment_id = appointment["id"]
+                        if appointment_id is not None:
+                            if self.user is not None and self.user.role == "patient":
+                                mine = appointment["patient_id"] == self.user.id
+
+                slot = Slot(start=slot_start, status=status, appointment_id=appointment_id, mine=mine)
+                slots.append(slot)
+        return slots
+
+    
+    def request(self, mhwp_id: int, start: datetime) -> Appointment:
+        """P-e. Checks: it is the patient's own MHWP, in the future, within working hours, on the hour, no clash."""
+        if self.user is None or self.user.role != "patient":
+            raise PermissionError("Only patients can request appointments.")
+        
+        patient_data = self.repo.get("users", self.user.id)
+        if patient_data["mhwp_id"] != mhwp_id:
+            raise PermissionError('You can only request appointments with your own MHWP.')
+
+        if start < datetime.now():
+            raise ValueError("You can only request appointments in the future")
+
+        if start.hour < 9 or start.hour > 16 or start.minute != 0:
+            raise ValueError("Appointments can only be requested during working hours (9am to 5pm).")
+
+        self._check_conflict(mhwp_id, start)
+
+        appointment = Appointment(
+            patient_id=self.user.id,
+            mhwp_id=mhwp_id,
+            start=start.isoformat(),
+            end=(start + timedelta(hours=1)).isoformat(),
+            status="REQUESTED")
+
+        new_id = self.repo.add("appointments", appointment.to_dict())
+        
+        appointment.id = new_id
+        return appointment
+        
+    
+    def cancel(self, appointment_id: int, reason: str = "") -> Appointment:
+        appointment_data = self.repo.get("appointments", appointment_id)
+
+        if appointment_data is None:
+            raise ValueError("Appointment not found.")
+
+        if self.user is None or self.user.role not in ["patient", "mhwp"]:
+            raise PermissionError("Only patients or MHWPs can cancel appointments.")
+
+        if appointment_data["mhwp_id"] != self.user.id and appointment_data["patient_id"] != self.user.id:
+            raise PermissionError("You can only cancel appointments belonging to you.")
+
+        if appointment_data["status"] == "CANCELLED":
+            raise ValueError("This appointment has already been cancelled.")
+
+        appointment_data["status"] = "CANCELLED"
+        appointment_data["cancelled_by"] = self.user.id
+        appointment_data["reason"] = reason
+
+        self.repo.update("appointments", appointment_data)
+
+        # TODO: Integrate EmailService.notify_appointment() after cancellation.
+        
+        return Appointment.from_dict(appointment_data)
+        
+    
+    def confirm(self, appointment_id: int) -> Appointment:
+        """M-b. Only REQUESTED can be confirmed. On success: notify_appointment(appt, "confirmed")."""
+        appointment_data = self.repo.get("appointments", appointment_id)
+        if appointment_data is None:
+            raise ValueError("Appointment not found.")
+
+        if self.user is None or self.user.role != "mhwp":
+            raise PermissionError("Only mental health workers can confirm appointments")
+
+        if appointment_data["mhwp_id"] != self.user.id:
+            raise PermissionError ("You can only confirm appointments for your own patients.")
+        
+        if appointment_data["status"] != "REQUESTED":
+            raise ValueError("Only requested appointments can be confirmed.")
+    
+        appointment_data["status"] = "CONFIRMED"
+        self.repo.update("appointments", appointment_data)
+
+        # TODO: Integrate EmailService.notify_appointment() to notify
+        # # both the patient and MHWP after successful confirmation.
+
+        return Appointment.from_dict(appointment_data)
+
+    
+    def for_patient(self, patient_id: int) -> list[Appointment]: 
+        appointments = self.repo.find("appointments", patient_id=patient_id)
+        result = []
+        for appointment_data in appointments:
+            appointment = Appointment(
+                appointment_id = appointment_data["id"],
+                patient_id=appointment_data["patient_id"],
+                mhwp_id = appointment_data["mhwp_id"],
+                start = appointment_data["start"],
+                end = appointment_data["end"],
+                status = appointment_data["status"],
+                cancelled_by = appointment_data["cancelled_by"],
+                reason = appointment_data["reason"])
+            result.append(appointment)
+        return result
+
+
+    def for_mhwp(self, mhwp_id: int, statuses: Optional[list[str]] = None) -> list[Appointment]:
+        appointments = self.repo.find("appointments", mhwp_id=mhwp_id)
+        result = []
+        for appointment_data in appointments:
+            if statuses is not None and appointment_data["status"] not in statuses:
+                        continue
+            appointment = Appointment(
+                appointment_id = appointment_data["id"],
+                patient_id=appointment_data["patient_id"],
+                mhwp_id = appointment_data["mhwp_id"],
+                start = appointment_data["start"],
+                end = appointment_data["end"],
+                status = appointment_data["status"],
+                cancelled_by = appointment_data["cancelled_by"],
+                reason = appointment_data["reason"])
+            result.append(appointment)
+        return(result)
+    
+    
+    def pending_for_mhwp(self, mhwp_id: int) -> list[Appointment]:
+        return self.for_mhwp(mhwp_id, statuses=["REQUESTED"])
+
+
+    def reschedule(self, appointment_id: int, new_start: datetime) -> Appointment:   
+        """Cancel the old one + create a new REQUESTED one; one email with both times."""
+        appointment_data = self.repo.get("appointments", appointment_id)
+
+        if appointment_data is None:
+            raise ValueError("Appointment not found.")
+
+        if self.user is None or self.user.role not in ["patient", "mhwp"]:
+            raise PermissionError("Only patients or MHWPs can reschedule appointments.")
+
+        if self.user.id != appointment_data["patient_id"] and self.user.id != appointment_data["mhwp_id"]:
+            raise PermissionError("You can only reschedule appointments belonging to you.")
+
+        if appointment_data["status"] == "CANCELLED":
+            raise ValueError("Cannot reschedule a cancelled appointment.")
+
+        if new_start <= datetime.now():
+            raise ValueError("You can only reschedule to a future time.")
+        
+        if new_start.hour < 9 or new_start.hour > 16 or new_start.minute != 0:
+            raise ValueError("Appointments must start on the hour, between 9 AM and 5 PM.")
+
+        self._check_conflict(appointment_data["mhwp_id"], new_start)
+
+        appointment = Appointment(
+            patient_id=appointment_data["patient_id"],
+            mhwp_id=appointment_data["mhwp_id"],
+            start=new_start.isoformat(),
+            end=(new_start + timedelta(hours=1)).isoformat(),
+            status="REQUESTED")
+
+        new_id = self.repo.add("appointments", appointment.to_dict())
+        
+        appointment.id = new_id
+
+        appointment_data["status"] = "CANCELLED"
+        appointment_data["cancelled_by"] = self.user.id
+        appointment_data["reason"] = "Rescheduled"
+
+        self.repo.update("appointments", appointment_data)
+
+        # TODO: Send rescheduling notification with both appointment times.
+
+        return appointment
+
+
+    def upcoming(self, within_hours: int = 24) -> list[Appointment]:            # extension: login reminder
+        now = datetime.now()
+        end = now + timedelta(hours=within_hours)
+        
+        
+        if self.user is None:
+            raise PermissionError("You must be logged in.")
+        
+        if self.user.role == "patient":
+            appointments = self.repo.find("appointments", patient_id=self.user.id)
+            
+        elif self.user.role == "mhwp":
+            appointments = self.repo.find("appointments", mhwp_id=self.user.id)
+
+        else:
+            raise PermissionError("Only patients and MHWPs can view upcoming appointments.")
+
+        result = []
+        for appointment_data in appointments:
+            appointment_start = datetime.fromisoformat(appointment_data["start"])
+            if now <= appointment_start < end and appointment_data["status"] != "CANCELLED":
+                appointment = Appointment(
+                    appointment_id=appointment_data["id"],
+                    patient_id=appointment_data["patient_id"],
+                    mhwp_id=appointment_data["mhwp_id"],
+                    start=appointment_data["start"],
+                    end=appointment_data["end"],
+                    status=appointment_data["status"],
+                    cancelled_by=appointment_data["cancelled_by"],
+                    reason=appointment_data["reason"]
+                )
+                result.append(appointment)
+        return (result)
+
+
+    def _check_conflict(self, mhwp_id: int, start: datetime) -> None:
+        appointments = self.repo.find("appointments", mhwp_id = mhwp_id)
+        new_end = start + timedelta(hours=1)
+        
+
+        for appointment in appointments:
+            appointment_start = datetime.fromisoformat(appointment["start"])
+            appointment_end = datetime.fromisoformat(appointment["end"])
+            if (start < appointment_end and new_end > appointment_start and appointment["status"] != "CANCELLED"):
+                raise ValueError("There is already an overlapping appointment.")
+
+
+
+
+# ============================================================
+# TODO — BOOKINGSERVICE: FINAL TESTING AND INTEGRATION
+# ============================================================
+#
+# IMPLEMENTATION:
+# [x] week_slots()
+# [x] for_patient()
+# [x] for_mhwp()
+# [x] pending_for_mhwp()
+# [x] _check_conflict()
+# [x] confirm()
+# [x] cancel()
+# [x] request()
+# [x] reschedule()
+# [x] upcoming()
+#
+# REMAINING WORK:
+#
+# [ ] 1. Comprehensive automated tests
+#     - Convert manual tests into pytest tests with assertions.
+#     - Test invalid dates, times, permissions, and statuses.
+#     - Test overlap boundaries and cancelled appointments.
+#     - Use isolated temporary repositories for tests.
+#
+# [ ] 2. Email notification integration
+#     - Implement or connect EmailService.
+#     - Confirm: notify patient and MHWP.
+#     - Cancel: notify patient and MHWP.
+#     - Reschedule: one notification containing old/new times.
+#     - Ensure email failures don't corrupt booking data.
+#
+# [ ] 3. Custom exceptions
+#     - Review app/utils/errors.py.
+#     - Use InvalidState for invalid status transitions.
+#     - Align exception behavior with project requirements.
+#
+# [ ] 4. Booking validation and security
+#     - Handle missing patient records in request().
+#     - Check valid MHWP assignments.
+#     - Enforce working days if required by specification.
+#     - Reject nonzero seconds/microseconds in slot times.
+#     - Validate negative/zero within_hours in upcoming().
+#     - Verify role-specific ownership permissions.
+#     - Sort upcoming appointments chronologically.
+#
+# [ ] 5. Rescheduling reliability
+#     - Ensure original booking remains safe if creation fails.
+#     - Ensure no duplicate active appointments after failure.
+#     - Consider an atomic repository operation.
+#
+# [ ] 6. Integration testing
+#     - Check compatibility with main.py and login sessions.
+#     - Connect BookingService to patient/MHWP interfaces.
+#     - Test complete request -> confirm -> reschedule flow.
+#     - Test cancellation and persistence after restart.
+#     - Verify behavior against the assignment specification.
+#
+# ============================================================

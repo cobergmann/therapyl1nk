@@ -16,7 +16,8 @@ class ResourceService:
 
     def search(self, keyword: str) -> list[Resource]:
         """Search for resources that match the given keyword in their name or description.
-            Split the keyword into words, match each against title / tags / description, more matches rank higher.
+            Split the keyword into words, match each against title / tags / description, more matches
+            rank higher.
         """
         raise NotImplementedError
 
@@ -29,8 +30,10 @@ class ResourceService:
     def recommend(self, patient: Patient, recent_moods: list[MoodEntry]) -> list[Resource]:
         """Recommend resources based on the patient's recent moods.
             
-            For example, if the patient has been logging low moods, recommend resources that are tagged with "low mood" or "depression".
-            If the patient has been logging high moods, recommend resources that are tagged with "high mood" or "happiness".
+            For example, if the patient has been logging low moods, recommend resources that are tagged
+            with "low mood" or "depression".
+            If the patient has been logging high moods, recommend resources that are tagged with "high 
+            mood" or "happiness".
         
             Extension. Map patient.conditions and recent moods to tags, rank by tag overlap, return the top 3.
         """

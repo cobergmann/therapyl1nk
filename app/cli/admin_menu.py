@@ -12,11 +12,12 @@ from app.cli.prompts import (
     warn,
     ask_name,
     ask_email,
-    ask_text,
     info,
     ask_conditions,
+    ask_specialisation,
 )
 from app.utils.errors import AppError
+from app.utils.constants import MAX_LEN_SPECIALISATION
 
 if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
@@ -95,7 +96,11 @@ def edit_user_action(s: Services):
             ("First name", "first_name", ask_name),
             ("Last name", "last_name", ask_name),
             ("Email", "email", ask_email),
-            ("Specialisation", "specialisation", ask_text),
+            (
+                f"Specialisation (max {MAX_LEN_SPECIALISATION})",
+                "specialisation",
+                ask_specialisation,
+            ),
         ],
     }
     all_users = s.admin.list_patients() + s.admin.list_mhwps()

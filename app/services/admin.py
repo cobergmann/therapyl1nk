@@ -9,6 +9,7 @@ from app.utils.validators import (
     validate_conditions,
     validate_text,
 )
+from app.utils.constants import MAX_LEN_SPECIALISATION
 
 _VALIDATORS = {
     "first_name": validate_name,
@@ -16,7 +17,7 @@ _VALIDATORS = {
     "email": validate_email,
     "emergency_email": validate_email,
     "conditions": validate_conditions,
-    "specialisation": lambda v: validate_text(v, 100),
+    "specialisation": lambda v: validate_text(v, MAX_LEN_SPECIALISATION),
 }
 
 _EDITABLE = {

@@ -12,7 +12,7 @@ from app.utils.validators import (
     validate_date,
     validate_conditions,
 )
-from app.utils.constants import CONDITIONS
+from app.utils.constants import CONDITIONS, MAX_LEN_SPECIALISATION
 
 
 class Back(Exception):
@@ -63,6 +63,10 @@ def _conditions_from_raw(raw: str, options: list[str]) -> list[str]:
         else:
             return []
     return [options[i] for i in indices]
+
+
+def ask_specialisation(prompt: str, optional: bool = False) -> str | None:
+    return ask(prompt, lambda v: validate_text(v, MAX_LEN_SPECIALISATION), optional)
 
 
 def ask_int(prompt: str, lo: int, hi: int, optional: bool = False) -> int | None:

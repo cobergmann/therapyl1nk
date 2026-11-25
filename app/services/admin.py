@@ -53,4 +53,7 @@ class AdminService(BaseService):
 
     def delete_user(self, user_id: int) -> None:
         self._require_active()
-        raise NotImplementedError
+        result = self.repo.get("users", user_id)
+        if not result or result["role"] not in ("patient", "mhwp"):
+            raise NotFound("A patient or MHWP with this ID could not be found.")
+        self.repo.delete_user_and_records(user_id)

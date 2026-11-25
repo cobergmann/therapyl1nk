@@ -58,3 +58,23 @@ class TestAllocate(AdminTestCase):
         for bad in [patient_id, mhwp_id]:
             with self.subTest(name=bad):
                 self.assertRaises(NotFound, self.admin.allocate, bad, bad)
+
+
+class TestDeleteUser(AdminTestCase):
+
+    def test_patient_is_deleted(self):
+        patient_id = self.repo.get_user_by_username("patient1")["id"]
+        self.admin.delete_user(patient_id)
+        self.assertIsNone(self.repo.get("users", patient_id))
+
+    def test_mhwp_is_deleted_and_patients_unallocated(self):
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.admin.delete_user(mhwp_id)
+        self.assertIsNone(self.repo.get("users", mhwp_id))
+        self.assertEqual(self.repo.find("users", mhwp_id=mhwp_id), [])
+
+    def test_admin_or_unknown_id_raises(self):
+        admin_id = self.repo.get_user_by_username("admin")["id"]
+        for bad in [admin_id, 9999]:
+            with self.subTest(user_id=bad):
+                self.assertRaises(NotFound, self.admin.delete_user, bad)

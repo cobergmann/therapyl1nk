@@ -20,6 +20,7 @@ if TYPE_CHECKING:  # needed to prevent circular imports
 def run(s: Services) -> None:
     action_menu = {
         1: ("Allocate a patient to an MHWP", allocate_action),
+        2: ("Delete a user", delete_action),
         0: ("Log out", None),
     }
 
@@ -74,3 +75,20 @@ def allocate_action(s: Services):
     ok(
         f"{selected_patient.first_name} {selected_patient.last_name} is now assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
     )
+
+
+def delete_action(s: Services):
+    users = s.admin.list_patients() + s.admin.list_mhwps()
+    selected_index = ask_choice(
+        f"Which user? [1-{len(users)}, q to go back]: ",
+        [f"{user.username} {user.first_name} {user.last_name} ({user.role})" for user in users],
+    )
+    selected = users[selected_index]
+    if selected.role == "mhwp":
+        warn("Their appointments will be deleted and their patients will become unallocated.")
+    else:
+        warn("Their appointments, moods, journals and assessments will be deleted.")
+    if not ask_yes_no(f"Delete {selected.full_name()}? This cannot be undone. [y/N]: "):
+        return
+    s.admin.delete_user(selected.id)
+    ok(f"{selected.full_name()} has been deleted.")

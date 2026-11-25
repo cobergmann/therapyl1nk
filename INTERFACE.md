@@ -45,8 +45,8 @@ their patients; the patients' records are retained.
 `AdminService` in `app/services/admin.py` provides the administrator's user
 listings and allocation. `AdminService(repo, session)` raises
 `PermissionDenied` unless `session.user` is an administrator, so a non-admin
-cannot hold the service at all. `edit_user`, `set_disabled` and `delete_user`
-are currently interface definitions and raise `NotImplementedError`.
+cannot hold the service at all. `edit_user` and `set_disabled` are currently
+interface definitions and raise `NotImplementedError`.
 
 | Method                            | Return value                             |
 | --------------------------------- | ---------------------------------------- |
@@ -64,7 +64,9 @@ patient is refused rather than silently accepted. Reallocating a patient who
 already has an MHWP succeeds and returns normally; asking for confirmation
 belongs to the menu. The allocation is saved before the `Patient` is returned.
 Writes call `_require_active()`, so a disabled administrator is refused,
-while the listings remain available.
+while the listings remain available. `delete_user` raises `NotFound` for an
+unknown ID or an administrator, and otherwise calls
+`Repository.delete_user_and_records`.
 
 ## MHWP service
 

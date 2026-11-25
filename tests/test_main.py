@@ -68,3 +68,11 @@ class TestMain(unittest.TestCase):
         self.assertIn("[x]", output)
         self.assertIn("missing or invalid fields", output)
         self.assertIn("Bye.", output)
+
+    def test_register_from_the_login_prompt(self):
+        answers = ["r", "1", "Ivy", "Lee", "ivy.lee@example.com", "sam.lee@example.com", "secret", "q"]
+        output = self.run_main([], answers)
+        self.assertIn("Your username is patient9", output)
+        record = self.repo.get_user_by_username("patient9")
+        self.assertEqual(record["email"], "ivy.lee@example.com")
+        self.assertEqual(record["password"], "secret")

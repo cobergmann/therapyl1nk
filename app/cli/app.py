@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from app.storage.repository import Repository
-from app.cli.prompts import ask, fail, ok, info
+from app.cli.prompts import Back, ask, ask_choice, ask_email, ask_text, fail, ok, info
 from app.cli import admin_menu
+from app.models.user import MHWP, Patient
 from app.utils.errors import AppError
+from app.utils.validators import validate_name
 from app.services.auth import AuthService, Session
 from app.services.admin import AdminService
 
@@ -31,15 +33,41 @@ def run(repo: Repository) -> None:
 
 def login_screen(auth: AuthService) -> Session | None:
     while True:
-        username = input("Username [q = quit]: ")
+        username = input("Username [r = register, q = quit]: ")
         if username.lower() == "q":
             return
+        if username.lower() == "r":
+            register_screen(auth)
+            continue
         password = input("Password (press Enter if none): ")
         try:
             return auth.login(username, password)
         except AppError as error:
             fail(str(error))
             continue
+
+
+def register_screen(auth: AuthService) -> None:
+    """Let a new patient or MHWP create an account, then go back to the login prompt."""
+    try:
+        role = ask_choice("Register as? [1-2, q to go back]: ", ["Patient", "MHWP"])
+        first_name = ask("First name: ", validate_name)
+        last_name = ask("Last name: ", validate_name)
+        email = ask_email("Email: ")
+        if role == 0:
+            emergency_email = ask_email("Emergency contact email: ")
+            user = Patient("", first_name, last_name, email, emergency_email)
+        else:
+            specialisation = ask_text("Specialisation: ")
+            user = MHWP("", first_name, last_name, email, specialisation)
+        user.password = input("Password (press Enter for none): ")
+        user = auth.register(user)
+    except Back:
+        return
+    except AppError as error:
+        fail(str(error))
+        return
+    ok(f"Account created. Your username is {user.username}.")
 
 
 class Services:

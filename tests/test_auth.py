@@ -9,7 +9,9 @@ import unittest
 from app.services.auth import AuthService, Session
 from app.storage.repository import Repository
 from app.storage.seed import create_demo_data
-from app.utils.errors import AuthError, DataFileError
+from app.models.user import MHWP, Admin, Patient
+from app.utils.errors import AuthError, DataFileError, PermissionDenied
+from tests.base import RepoTestCase
 
 TEST_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_data")
 DEMO_USERNAMES = ["admin", "mhwp1", "mhwp2", "mhwp3", "patient1", "patient2", "patient3",
@@ -83,3 +85,23 @@ class TestDemoDataAndLogin(unittest.TestCase):
                 self.assertRaises(DataFileError, self.auth.login, "patient1", "")
                 record[field] = saved
                 self.repo.update("users", record)
+
+
+class TestRegister(RepoTestCase):
+    def test_new_patient_gets_the_next_username_and_can_log_in(self):
+        user = self.auth.register(Patient("", "Ivy", "Lee", "ivy.lee@example.com", "sam.lee@example.com"))
+        self.assertEqual(user.username, "patient9")
+        self.assertEqual(self.login("patient9").user.id, user.id)
+
+    def test_new_mhwp_gets_the_next_username(self):
+        user = self.auth.register(MHWP("", "Ann", "Kim", "ann.kim@example.com", "Counselling"))
+        self.assertEqual(user.username, "mhwp4")
+
+    def test_password_is_kept(self):
+        user = Patient("", "Ivy", "Lee", "ivy.lee@example.com", "sam.lee@example.com", password="secret")
+        self.auth.register(user)
+        self.assertEqual(self.auth.login("patient9", "secret").user.id, user.id)
+        self.assertRaises(AuthError, self.auth.login, "patient9", "")
+
+    def test_admin_cannot_register(self):
+        self.assertRaises(PermissionDenied, self.auth.register, Admin("", "Al", "Bo", "al.bo@example.com"))

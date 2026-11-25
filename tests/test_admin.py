@@ -80,3 +80,28 @@ class TestEditUser(AdminTestCase):
         self.assertRaises(
             ValidationError, self.admin.edit_user, mhwp_id, first_name="C0nrad"
         )
+
+
+class TestSetDisabled(AdminTestCase):
+
+    def test_user_is_disabled_and_enabled(self):
+        username = "patient1"
+        user_id = self.repo.get_user_by_username(username)["id"]
+        self.admin.set_disabled(user_id, True)
+        self.assertEqual(self.repo.get_user_by_username(username)["is_disabled"], True)
+        self.admin.set_disabled(user_id, False)
+        self.assertEqual(self.repo.get_user_by_username(username)["is_disabled"], False)
+
+    def test_wrong_user_id_is_rejected(self):
+        self.assertRaises(NotFound, self.admin.set_disabled, 9999, True)
+
+    def test_an_admin_user_is_not_disabled(self):
+        username = "admin"
+        user_id = self.repo.get_user_by_username(username)["id"]
+        self.assertRaises(ValidationError, self.admin.set_disabled, user_id, True)
+
+    def test_a_disabled_user_is_denied_writes(self):
+        self.admin.user.is_disabled = True
+        username = "patient1"
+        user_id = self.repo.get_user_by_username(username)["id"]
+        self.assertRaises(PermissionDenied, self.admin.set_disabled, user_id, True)

@@ -32,7 +32,6 @@ class AdminService(BaseService):
         self._require_role("admin")
 
     def list_patients(self) -> list[Patient]:
-        self._require_active()
         return sorted(
             [
                 user_from_dict(patient)
@@ -42,7 +41,6 @@ class AdminService(BaseService):
         )
 
     def list_mhwps(self) -> list[MHWP]:
-        self._require_active()
         return sorted(
             [user_from_dict(mhwp) for mhwp in self.repo.find("users", role="mhwp")],
             key=lambda x: x.last_name,
@@ -80,7 +78,17 @@ class AdminService(BaseService):
 
     def set_disabled(self, user_id: int, disabled: bool) -> User:
         self._require_active()
-        raise NotImplementedError
+        result = self.repo.get("users", user_id)
+        if not result:
+            raise NotFound("A user with this ID could not be found.")
+        if result["role"] == "admin":
+            raise ValidationError("An admin user cannot be disabled.")
+        else:
+            user = user_from_dict(result)
+        setattr(user, "is_disabled", disabled)
+        self.repo.update("users", user.to_dict())
+
+        return user
 
     def delete_user(self, user_id: int) -> None:
         self._require_active()

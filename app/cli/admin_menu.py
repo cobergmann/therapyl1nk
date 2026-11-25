@@ -10,8 +10,14 @@ from app.cli.prompts import (
     ok,
     ask_yes_no,
     warn,
+    ask_name,
+    ask_email,
+    info,
+    ask_conditions,
+    ask_specialisation,
 )
 from app.utils.errors import AppError
+from app.utils.constants import MAX_LEN_SPECIALISATION
 
 if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
@@ -20,6 +26,7 @@ if TYPE_CHECKING:  # needed to prevent circular imports
 def run(s: Services) -> None:
     action_menu = {
         1: ("Allocate a patient to an MHWP", allocate_action),
+        2: ("Edit a user", edit_user_action),
         0: ("Log out", None),
     }
 
@@ -74,3 +81,47 @@ def allocate_action(s: Services):
     ok(
         f"{selected_patient.first_name} {selected_patient.last_name} is now assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
     )
+
+
+def edit_user_action(s: Services):
+    editable_attributes = {
+        "patient": [
+            ("First name", "first_name", ask_name),
+            ("Last name", "last_name", ask_name),
+            ("Email", "email", ask_email),
+            ("Emergency email", "emergency_email", ask_email),
+            ("Conditions", "conditions", ask_conditions),
+        ],
+        "mhwp": [
+            ("First name", "first_name", ask_name),
+            ("Last name", "last_name", ask_name),
+            ("Email", "email", ask_email),
+            (
+                f"Specialisation (max {MAX_LEN_SPECIALISATION})",
+                "specialisation",
+                ask_specialisation,
+            ),
+        ],
+    }
+    all_users = s.admin.list_patients() + s.admin.list_mhwps()
+    selected_user_index = ask_choice(
+        f"Which user? [1-{len(all_users)}, q to go back]: ",
+        [f"{user.first_name} {user.last_name}, {user.role}" for user in all_users],
+    )
+    selected_user = all_users[selected_user_index].to_dict()
+    print(f"Editing {selected_user['first_name']} {selected_user['last_name']}")
+    changes = {}
+    print("Press enter to keep a value, q to cancel")
+    for label, attribute, handler in editable_attributes[selected_user["role"]]:
+        current_value = selected_user[attribute]
+        change = handler(
+            f"{label} [{', '.join(current_value) if isinstance(current_value, list) else current_value}]: ",
+            optional=True,
+        )
+        if change is not None:
+            changes[attribute] = change
+    if not changes:
+        info("No changes made.")
+        return
+    s.admin.edit_user(selected_user["id"], **changes)
+    info("Changes saved successfully.")

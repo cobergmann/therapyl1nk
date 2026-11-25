@@ -125,10 +125,8 @@ def validate_conditions(names: list[str]) -> list[str]:
         The validated list of strings.
 
     Raises:
-        ValidationError: If the list is empty or contains invalid conditions.
+        ValidationError: If the list contains invalid conditions.
     """
-    if len(names) == 0:
-        raise ValidationError("List of conditions cannot be empty.")
 
     validated_conditions = list()
 

@@ -2,7 +2,7 @@ from app.services.base import BaseService
 from app.services.auth import Session
 from app.storage.repository import Repository
 from app.models.user import Patient, MHWP, User, user_from_dict
-from app.utils.errors import NotFound
+from app.utils.errors import NotFound, ValidationError
 
 
 class AdminService(BaseService):
@@ -54,6 +54,8 @@ class AdminService(BaseService):
     def delete_user(self, user_id: int) -> None:
         self._require_active()
         result = self.repo.get("users", user_id)
-        if not result or result["role"] not in ("patient", "mhwp"):
+        if result is not None and result["role"] == "admin":
+            raise ValidationError("An admin user cannot be deleted.")
+        if result is None or result["role"] not in ("patient", "mhwp"):
             raise NotFound("A patient or MHWP with this ID could not be found.")
         self.repo.delete_user_and_records(user_id)

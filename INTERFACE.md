@@ -65,8 +65,8 @@ already has an MHWP succeeds and returns normally; asking for confirmation
 belongs to the menu. The allocation is saved before the `Patient` is returned.
 Writes call `_require_active()`, so a disabled administrator is refused,
 while the listings remain available. `delete_user` raises `NotFound` for an
-unknown ID or an administrator, and otherwise calls
-`Repository.delete_user_and_records`.
+unknown ID and `ValidationError` when the target is an administrator. For a
+patient or MHWP, it calls `Repository.delete_user_and_records`.
 
 ## MHWP service
 

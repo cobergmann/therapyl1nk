@@ -1,7 +1,7 @@
 """P2: admin services."""
 
 from tests.base import RepoTestCase
-from app.utils.errors import NotFound, PermissionDenied
+from app.utils.errors import NotFound, PermissionDenied, ValidationError
 from app.services.admin import AdminService
 
 
@@ -73,8 +73,12 @@ class TestDeleteUser(AdminTestCase):
         self.assertIsNone(self.repo.get("users", mhwp_id))
         self.assertEqual(self.repo.find("users", mhwp_id=mhwp_id), [])
 
-    def test_admin_or_unknown_id_raises(self):
+    def test_admin_deletion_gives_a_specific_error(self):
         admin_id = self.repo.get_user_by_username("admin")["id"]
-        for bad in [admin_id, 9999]:
-            with self.subTest(user_id=bad):
-                self.assertRaises(NotFound, self.admin.delete_user, bad)
+        with self.assertRaises(ValidationError) as error:
+            self.admin.delete_user(admin_id)
+        self.assertEqual(str(error.exception), "An admin user cannot be deleted.")
+        self.assertIsNotNone(self.repo.get("users", admin_id))
+
+    def test_unknown_id_raises_not_found(self):
+        self.assertRaises(NotFound, self.admin.delete_user, 9999)

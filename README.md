@@ -55,7 +55,7 @@ All passwords are empty: press Enter at the password prompt. Type `r` at the use
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu is connected and can allocate a patient to an MHWP, edit a patient's or MHWP's details, and disable or re-enable them; patient and MHWP logins report that their menu is not available yet and return to the login prompt. Logging out returns to the login prompt, so another user can sign in without restarting. Remaining features will be connected to their menus as they are implemented.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu is connected and can allocate a patient to an MHWP, edit a patient's or MHWP's details, change their enabled status, and delete their accounts; patient and MHWP logins report that their menu is not available yet and return to the login prompt. Logging out returns to the login prompt, so another user can sign in without restarting. Remaining features will be connected to their menus as they are implemented.
 
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
@@ -101,9 +101,9 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 
-- [ ] **c.** Delete a user (MHWP or patient) record.
+- [x] **c.** Delete a user (MHWP or patient) record.
 
-  <sub>**Plan:** Asks twice; also cleans up their appointments, records and allocation</sub>
+  <sub>**Plan:** Asks for confirmation; also deletes a patient's appointments and records, or an MHWP's appointments and allocations</sub>
 
   <sub>**Code:** [`app/storage/repository.py`](app/storage/repository.py), [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 

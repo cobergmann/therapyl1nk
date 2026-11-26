@@ -28,6 +28,7 @@ def run(s: Services) -> None:
         1: ("Allocate a patient to an MHWP", allocate_action),
         2: ("Edit a user", edit_user_action),
         3: ("Disable / enable a user", set_disabled_action),
+        4: ("Delete a user", delete_action),
         0: ("Log out", None),
     }
 
@@ -142,3 +143,20 @@ def set_disabled_action(s: Services):
         selected_user["id"], False if selected_user["is_disabled"] else True
     )
     ok("Changes saved successfully.")
+
+
+def delete_action(s: Services):
+    users = s.admin.list_patients() + s.admin.list_mhwps()
+    selected_index = ask_choice(
+        f"Which user? [1-{len(users)}, q to go back]: ",
+        [f"{user.username} {user.first_name} {user.last_name} ({user.role})" for user in users],
+    )
+    selected = users[selected_index]
+    if selected.role == "mhwp":
+        warn("Their appointments will be deleted and their patients will become unallocated.")
+    else:
+        warn("Their appointments, moods, journals and assessments will be deleted.")
+    if not ask_yes_no(f"Delete {selected.full_name()}? This cannot be undone. [y/N]: "):
+        return
+    s.admin.delete_user(selected.id)
+    ok(f"{selected.full_name()} has been deleted.")

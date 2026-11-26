@@ -42,11 +42,9 @@ their patients; the patients' records are retained.
 
 ## Admin service
 
-`AdminService` in `app/services/admin.py` provides the administrator's user
-listings and allocation. `AdminService(repo, session)` raises
-`PermissionDenied` unless `session.user` is an administrator, so a non-admin
-cannot hold the service at all. `delete_user` is currently an interface
-definition and raises `NotImplementedError`.
+`AdminService` in `app/services/admin.py` provides user listings, allocation,
+editing, account status changes and deletion. `AdminService(repo, session)`
+raises `PermissionDenied` unless `session.user` is an administrator.
 
 | Method                            | Return value                             |
 | --------------------------------- | ---------------------------------------- |
@@ -78,6 +76,10 @@ administrator account has no editable fields at all. Every value is validated
 again here with the validators below, so a caller that skipped the matching
 prompt cannot write an invalid record. An unknown `user_id` raises `NotFound`.
 The record is saved before the updated `User` is returned.
+
+`delete_user` raises `NotFound` for an unknown ID and `ValidationError` when
+the target is an administrator. For a patient or MHWP, it calls
+`Repository.delete_user_and_records`.
 
 ## MHWP service
 

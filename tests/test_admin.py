@@ -105,3 +105,27 @@ class TestSetDisabled(AdminTestCase):
         username = "patient1"
         user_id = self.repo.get_user_by_username(username)["id"]
         self.assertRaises(PermissionDenied, self.admin.set_disabled, user_id, True)
+
+
+class TestDeleteUser(AdminTestCase):
+
+    def test_patient_is_deleted(self):
+        patient_id = self.repo.get_user_by_username("patient1")["id"]
+        self.admin.delete_user(patient_id)
+        self.assertIsNone(self.repo.get("users", patient_id))
+
+    def test_mhwp_is_deleted_and_patients_unallocated(self):
+        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.admin.delete_user(mhwp_id)
+        self.assertIsNone(self.repo.get("users", mhwp_id))
+        self.assertEqual(self.repo.find("users", mhwp_id=mhwp_id), [])
+
+    def test_admin_deletion_gives_a_specific_error(self):
+        admin_id = self.repo.get_user_by_username("admin")["id"]
+        with self.assertRaises(ValidationError) as error:
+            self.admin.delete_user(admin_id)
+        self.assertEqual(str(error.exception), "An admin user cannot be deleted.")
+        self.assertIsNotNone(self.repo.get("users", admin_id))
+
+    def test_unknown_id_raises_not_found(self):
+        self.assertRaises(NotFound, self.admin.delete_user, 9999)

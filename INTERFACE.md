@@ -207,6 +207,9 @@ returns assessment history.
 `Session(user)` holds the logged-in user in `session.user`.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
+`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` under the
+next free username (`patient9`, `mhwp4`, ...), keeping the password set on
+`user` (empty if none was typed), and returns it with its ID; any other role raises `PermissionDenied`.
 
 ## Application loop
 
@@ -214,7 +217,9 @@ returns assessment history.
 data folder and the demo users and then calls it, so `main.py` holds no menu
 code. The loop asks for a login, opens the menu for that user's role, and
 returns to the login prompt when the menu is left, so a second user can sign in
-without restarting. `q` at the username prompt ends the program.
+without restarting. `q` at the username prompt ends the program, and `r` opens
+`register_screen(auth)`, which asks for the new account's details and returns
+to the login prompt. Patients can select conditions or press Enter to skip.
 
 `login_screen(auth)` repeats the login prompt until it has a `Session` and
 returns `None` when the user types `q`. It catches `AppError`, not `AuthError`

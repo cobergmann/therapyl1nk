@@ -1,11 +1,14 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, date, time, timedelta
+from pathlib import Path
 from typing import Optional
 
-from app.models import appointment
 from app.models.appointment import Appointment
+from app.models.user import MHWP, Patient, user_from_dict
 from app.services.base import BaseService
+from app.services.email import EmailService
+from app.utils.errors import NotFound
 
 
 @dataclass
@@ -16,6 +19,16 @@ class Slot:
     mine: bool = False               # the current user's own appointment
 
 class BookingService(BaseService):
+    def __init__(
+        self, repo, session, email_service: EmailService | None = None
+    ) -> None:
+        super().__init__(repo, session)
+        project_dir = Path(repo.data_folder).resolve().parent
+        self.email_service = email_service or EmailService(
+            repo, project_dir / "config.json", project_dir / "outbox"
+        )
+        self.last_notification_statuses: list[str] = []
+
     def week_slots(self, mhwp_id: int, week_start: date) -> list[Slot]:
         """Return all working-hour slots for the selected week, with their statuses."""
 
@@ -107,9 +120,9 @@ class BookingService(BaseService):
 
         self.repo.update("appointments", appointment_data)
 
-        # TODO: Integrate EmailService.notify_appointment() after cancellation.
-        
-        return Appointment.from_dict(appointment_data)
+        appointment = Appointment.from_dict(appointment_data)
+        self._notify(appointment, "cancelled")
+        return appointment
         
     
     def confirm(self, appointment_id: int) -> Appointment:
@@ -130,10 +143,9 @@ class BookingService(BaseService):
         appointment_data["status"] = "CONFIRMED"
         self.repo.update("appointments", appointment_data)
 
-        # TODO: Integrate EmailService.notify_appointment() to notify
-        # # both the patient and MHWP after successful confirmation.
-
-        return Appointment.from_dict(appointment_data)
+        appointment = Appointment.from_dict(appointment_data)
+        self._notify(appointment, "confirmed")
+        return appointment
 
     
     def for_patient(self, patient_id: int) -> list[Appointment]: 
@@ -211,13 +223,16 @@ class BookingService(BaseService):
         
         appointment.id = new_id
 
+        previous_start = appointment_data["start"]
         appointment_data["status"] = "CANCELLED"
         appointment_data["cancelled_by"] = self.user.id
         appointment_data["reason"] = "Rescheduled"
 
         self.repo.update("appointments", appointment_data)
 
-        # TODO: Send rescheduling notification with both appointment times.
+        self._notify(
+            appointment, "rescheduled", previous_start=previous_start
+        )
 
         return appointment
 
@@ -268,6 +283,26 @@ class BookingService(BaseService):
             if (start < appointment_end and new_end > appointment_start and appointment["status"] != "CANCELLED"):
                 raise ValueError("There is already an overlapping appointment.")
 
+    def _notify(
+        self, appt: Appointment, event: str, previous_start: str | None = None
+    ) -> None:
+        patient_data = self.repo.get("users", appt.patient_id)
+        mhwp_data = self.repo.get("users", appt.mhwp_id)
+        if (
+            patient_data is None
+            or patient_data.get("role") != "patient"
+            or mhwp_data is None
+            or mhwp_data.get("role") != "mhwp"
+        ):
+            raise NotFound("Could not find both appointment email recipients.")
+
+        patient = user_from_dict(patient_data)
+        mhwp = user_from_dict(mhwp_data)
+        if not isinstance(patient, Patient) or not isinstance(mhwp, MHWP):
+            raise NotFound("Could not find both appointment email recipients.")
+        self.last_notification_statuses = self.email_service.notify_appointment(
+            appt, event, patient, mhwp, previous_start=previous_start
+        )
 
 
 

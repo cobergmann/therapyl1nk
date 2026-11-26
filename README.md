@@ -51,6 +51,25 @@ Use `python3` if that is the Python command on your machine. The first run creat
 
 All passwords are empty: press Enter at the password prompt. Type `q` at the username prompt to quit, or press `Ctrl+C` to exit.
 
+## Appointment email setup
+
+The booking service sends email notifications to both the patient and MHWP when
+an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
+
+1. Copy `config.example.json` to `config.json` in the project folder.
+2. Set `host` to `smtp.gmail.com`, `port` to `587`, `username` and `from_email`
+   to the group email address, and `password` to that account's app password.
+3. Keep `config.json` private. It is ignored by Git; do not commit it or include
+   it in the coursework ZIP.
+
+The application uses SMTP with STARTTLS. If the config is absent or SMTP cannot
+be reached, it writes `.eml` files to `outbox/` and records the delivery status
+in `data/email_log.json`. Incomplete or invalid settings are reported rather
+than silently treated as a successful send. An outbox file is saved, not
+delivered; open it and send it manually if needed. The outbox and email log may
+contain recipients' email addresses and are excluded from Git. Patient and MHWP
+menus still need to be connected to the booking service.
+
 ## Current functionality
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.

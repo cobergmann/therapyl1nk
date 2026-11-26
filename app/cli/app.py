@@ -1,11 +1,20 @@
 from __future__ import annotations
 
 from app.storage.repository import Repository
-from app.cli.prompts import Back, ask, ask_choice, ask_email, ask_text, fail, ok, info
+from app.cli.prompts import (
+    Back,
+    ask_choice,
+    ask_conditions,
+    ask_email,
+    ask_name,
+    ask_text,
+    fail,
+    info,
+    ok,
+)
 from app.cli import admin_menu
 from app.models.user import MHWP, Patient
 from app.utils.errors import AppError
-from app.utils.validators import validate_name
 from app.services.auth import AuthService, Session
 from app.services.admin import AdminService
 
@@ -51,12 +60,17 @@ def register_screen(auth: AuthService) -> None:
     """Let a new patient or MHWP create an account, then go back to the login prompt."""
     try:
         role = ask_choice("Register as? [1-2, q to go back]: ", ["Patient", "MHWP"])
-        first_name = ask("First name: ", validate_name)
-        last_name = ask("Last name: ", validate_name)
+        first_name = ask_name("First name: ")
+        last_name = ask_name("Last name: ")
         email = ask_email("Email: ")
         if role == 0:
             emergency_email = ask_email("Emergency contact email: ")
-            user = Patient("", first_name, last_name, email, emergency_email)
+            conditions = ask_conditions(
+                "Conditions [Enter to skip, q to go back]: ", optional=True
+            )
+            user = Patient(
+                "", first_name, last_name, email, emergency_email, conditions=conditions
+            )
         else:
             specialisation = ask_text("Specialisation: ")
             user = MHWP("", first_name, last_name, email, specialisation)

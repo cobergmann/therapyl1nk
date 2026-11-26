@@ -5,11 +5,14 @@ from typing import Any
 
 from app.utils.errors import ValidationError
 from app.utils.validators import (
+    validate_name,
     validate_email,
     validate_text,
     validate_int,
     validate_date,
+    validate_conditions,
 )
+from app.utils.constants import CONDITIONS, MAX_LEN_SPECIALISATION
 
 
 class Back(Exception):
@@ -34,12 +37,36 @@ def ask(prompt: str, validator=None, optional: bool = False) -> Any:
             warn(str(error))
 
 
+def ask_name(prompt: str, optional: bool = False) -> str | None:
+    return ask(prompt, validate_name, optional)
+
+
 def ask_text(prompt: str, optional: bool = False, max_len: int = 200) -> str | None:
     return ask(prompt, lambda v: validate_text(v, max_len), optional)
 
 
 def ask_email(prompt: str, optional: bool = False) -> str | None:
     return ask(prompt, validate_email, optional)
+
+
+def ask_conditions(prompt: str, optional: bool = False) -> list[str] | None:
+    options = CONDITIONS + ["(none)"]  # added for overwriting
+    _print_options(options)
+    return ask(prompt, lambda raw: _conditions_from_raw(raw, options), optional)
+
+
+def _conditions_from_raw(raw: str, options: list[str]) -> list[str]:
+    indices = _parse_choices(raw, len(options))
+    if len(options) - 1 in indices:  # this represents the (none) condition which clears
+        if len(indices) > 1:
+            raise ValidationError("Select conditions, or (none), but not both.")
+        else:
+            return []
+    return [options[i] for i in indices]
+
+
+def ask_specialisation(prompt: str, optional: bool = False) -> str | None:
+    return ask(prompt, lambda v: validate_text(v, MAX_LEN_SPECIALISATION), optional)
 
 
 def ask_int(prompt: str, lo: int, hi: int, optional: bool = False) -> int | None:

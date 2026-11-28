@@ -62,6 +62,11 @@ an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 3. Keep `config.json` private. It is ignored by Git; do not commit it or include
    it in the coursework ZIP.
 
+To test the SMTP settings without making an appointment, run
+`python3 main.py --test-email your-address@example.com`. This sends a real test
+message if SMTP is configured. If the message is only saved to `outbox/`, it
+was not delivered.
+
 The application uses SMTP with STARTTLS. If the config is absent or SMTP cannot
 be reached, it writes `.eml` files to `outbox/` and records the delivery status
 in `data/email_log.json`. Incomplete or invalid settings are reported rather

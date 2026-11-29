@@ -35,3 +35,5 @@ LOW_STREAK_DAYS = 3
 DATE_FMT = "%Y-%m-%d"  # 2026-11-11
 
 DATETIME_FMT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49
+
+MAX_LEN_SPECIALISATION = 100  # an mhwp's specialisation can be 100 chars long

@@ -21,12 +21,14 @@ MOOD_USERNAMES = (
     "patient7",
 )
 
+
 # username, first name, last name, email, specialisation
 MHWPS = [
     ("mhwp1", "Ben", "Jones", "ben.jones@example.com", "Cognitive behavioural therapy"),
     ("mhwp2", "Priya", "Shah", "priya.shah@example.com", "Counselling"),
     ("mhwp3", "Tom", "O'Neill", "tom.oneill@example.com", "Mindfulness-based therapy"),
 ]
+
 
 # username, first name, last name, email, emergency contact email, MHWP
 PATIENTS = [
@@ -42,19 +44,34 @@ PATIENTS = [
 
 
 def create_demo_data(repo: Repository) -> None:
-    """Add admin, mhwp1-mhwp3, patient1-patient8, and 30 days of moods."""
-    repo.add("users", Admin("admin", "Sam", "Taylor", "admin@example.com").to_dict())
+    """Add admin, mhwp1-mhwp3 and patient1-patient8 to an empty repository."""
 
-    mhwp_ids = {}   # username -> id
+    repo.add(
+        "users",
+        Admin("admin", "Sam", "Taylor", "admin@example.com").to_dict()
+    )
+
+    mhwp_ids = {}
+
     for username, first, last, email, specialisation in MHWPS:
         mhwp = MHWP(username, first, last, email, specialisation)
         mhwp_ids[username] = repo.add("users", mhwp.to_dict())
 
     for username, first, last, email, emergency, mhwp_name in PATIENTS:
         mhwp_id = None
+
         if mhwp_name is not None:
             mhwp_id = mhwp_ids[mhwp_name]
-        patient = Patient(username, first, last, email, emergency, mhwp_id)
+
+        patient = Patient(
+            username,
+            first,
+            last,
+            email,
+            emergency,
+            mhwp_id
+        )
+
         repo.add("users", patient.to_dict())
     seed_moods(repo)
 

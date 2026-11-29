@@ -224,3 +224,4 @@ __marimo__/
 
 # Personal config
 config.json
+outbox/

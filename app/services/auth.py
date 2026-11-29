@@ -5,7 +5,7 @@ from app.models.user import User
 from app.storage.repository import Repository
 
 from app.models.user import user_from_dict
-from app.utils.errors import AuthError
+from app.utils.errors import AuthError, PermissionDenied
 
 
 class Session:
@@ -32,3 +32,14 @@ class AuthService:
         if user.password != password:
             raise AuthError("Wrong username or password. Please try again.")
         return Session(user)
+
+    def register(self, user: User) -> User:
+        """Save a new patient or MHWP under the next free username (e.g. patient9); the password stays as given."""
+        if user.role not in ("patient", "mhwp"):
+            raise PermissionDenied("Only patients and MHWPs can register.")
+        number = 1
+        while self.repo.get_user_by_username(user.role + str(number)) is not None:
+            number += 1
+        user.username = user.role + str(number)
+        user.id = self.repo.add("users", user.to_dict())
+        return user

@@ -1,27 +1,100 @@
-from __future__ import annotations
-from app.services import base
+from app.services.base import BaseService
+from app.services.auth import Session
+from app.storage.repository import Repository
+from app.models.user import Patient, MHWP, User, user_from_dict
+from app.utils.errors import NotFound, ValidationError
+from app.utils.validators import (
+    validate_name,
+    validate_email,
+    validate_conditions,
+    validate_text,
+)
+from app.utils.constants import MAX_LEN_SPECIALISATION
 
-# TODO import Patient, MHWP and User from models/user.py
+_VALIDATORS = {
+    "first_name": validate_name,
+    "last_name": validate_name,
+    "email": validate_email,
+    "emergency_email": validate_email,
+    "conditions": validate_conditions,
+    "specialisation": lambda v: validate_text(v, MAX_LEN_SPECIALISATION),
+}
+
+_EDITABLE = {
+    "mhwp": {"first_name", "last_name", "email", "specialisation"},
+    "patient": {"first_name", "last_name", "email", "emergency_email", "conditions"},
+}
 
 
-class AdminService(base.BaseService):
+class AdminService(BaseService):
     def __init__(self, repo: Repository, session: Session):
         super().__init__(repo, session)
+        self._require_role("admin")
 
     def list_patients(self) -> list[Patient]:
-        raise NotImplementedError
+        return sorted(
+            [
+                user_from_dict(patient)
+                for patient in self.repo.find("users", role="patient")
+            ],
+            key=lambda x: x.last_name,
+        )
 
     def list_mhwps(self) -> list[MHWP]:
-        raise NotImplementedError
+        return sorted(
+            [user_from_dict(mhwp) for mhwp in self.repo.find("users", role="mhwp")],
+            key=lambda x: x.last_name,
+        )
 
     def allocate(self, patient_id: int, mhwp_id: int) -> Patient:
-        raise NotImplementedError
+        self._require_active()
+        result = self.repo.get("users", patient_id)
+        if not result or result["role"] != "patient":
+            raise NotFound("A patient with this ID could not be found.")
+        else:
+            patient = user_from_dict(result)
+        result = self.repo.get("users", mhwp_id)
+        if not result or result["role"] != "mhwp":
+            raise NotFound("An MHWP with this ID could not be found.")
+        else:
+            patient.mhwp_id = mhwp_id
+            self.repo.update("users", patient.to_dict())
+
+        return patient
 
     def edit_user(self, user_id: int, **fields) -> User:
-        raise NotImplementedError
+        self._require_active()
+        result = self.repo.get("users", user_id)
+        if not result:
+            raise NotFound("A user with this ID could not be found.")
+        else:
+            user = user_from_dict(result)
+        for key, value in fields.items():
+            if key not in _EDITABLE[user.role]:
+                raise ValidationError(f"{key} is not editable on a {user.role}.")
+            setattr(user, key, _VALIDATORS[key](value))
+        self.repo.update("users", user.to_dict())
+        return user
 
     def set_disabled(self, user_id: int, disabled: bool) -> User:
-        raise NotImplementedError
+        self._require_active()
+        result = self.repo.get("users", user_id)
+        if not result:
+            raise NotFound("A user with this ID could not be found.")
+        if result["role"] == "admin":
+            raise ValidationError("An admin user cannot be disabled.")
+        else:
+            user = user_from_dict(result)
+        setattr(user, "is_disabled", disabled)
+        self.repo.update("users", user.to_dict())
+
+        return user
 
     def delete_user(self, user_id: int) -> None:
-        raise NotImplementedError
+        self._require_active()
+        result = self.repo.get("users", user_id)
+        if result is not None and result["role"] == "admin":
+            raise ValidationError("An admin user cannot be deleted.")
+        if result is None or result["role"] not in ("patient", "mhwp"):
+            raise NotFound("A patient or MHWP with this ID could not be found.")
+        self.repo.delete_user_and_records(user_id)

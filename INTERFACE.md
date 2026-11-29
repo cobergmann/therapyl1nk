@@ -40,6 +40,178 @@ Deleting a patient also removes their appointments, moods, journals and
 assessments. Deleting an MHWP removes their appointments and unallocates
 their patients; the patients' records are retained.
 
+## Admin service
+
+`AdminService` in `app/services/admin.py` provides user listings, allocation,
+editing, account status changes and deletion. `AdminService(repo, session)`
+raises `PermissionDenied` unless `session.user` is an administrator.
+
+| Method                            | Return value                             |
+| --------------------------------- | ---------------------------------------- |
+| `list_patients()`                 | List of `Patient` objects, surname order |
+| `list_mhwps()`                    | List of `MHWP` objects, surname order    |
+| `allocate(patient_id, mhwp_id)`   | Updated `Patient`                        |
+| `edit_user(user_id, **fields)`    | Updated `User`                           |
+| `set_disabled(user_id, disabled)` | Updated `User`                           |
+| `delete_user(user_id)`            | `None`                                   |
+
+Both listings include disabled users, because the administrator needs them in
+order to re-enable an account. `allocate` raises `NotFound` when either ID is
+unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
+patient is refused rather than silently accepted. Reallocating a patient who
+already has an MHWP succeeds and returns normally; asking for confirmation
+belongs to the menu. The allocation is saved before the `Patient` is returned.
+Writes call `_require_active()`, so a disabled administrator is refused with
+`PermissionDenied`, while `list_patients` and `list_mhwps` do not call it and
+stay available: a disabled user can still log in and read, and only changes are
+refused.
+
+`edit_user` takes the fields as keyword arguments and changes only the ones it
+is given, so an absent field keeps its current value. Each role has its own set
+of editable fields: first and last name and email for both roles, plus
+`emergency_email` and `conditions` for a patient and `specialisation` for an
+MHWP. Any other name, including `username`, `password`, `mhwp_id` and anything
+misspelled, raises `ValidationError` rather than being stored, and an
+administrator account has no editable fields at all. Every value is validated
+again here with the validators below, so a caller that skipped the matching
+prompt cannot write an invalid record. An unknown `user_id` raises `NotFound`.
+The record is saved before the updated `User` is returned.
+
+`delete_user` raises `NotFound` for an unknown ID and `ValidationError` when
+the target is an administrator. For a patient or MHWP, it calls
+`Repository.delete_user_and_records`.
+
+## MHWP service
+
+`MHWPService` in `app/services/mhwp.py` manages patient records for Mental Health and Wellbeing Practitioners (MHWPs).
+
+The service allows practitioners to retrieve their allocated patients, update predefined mental health conditions, add clinical notes and access patient records.
+
+| Method                                   | Return value                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `my_patients()`                          | List of allocated `Patient` objects, sorted alphabetically by surname |
+| `set_conditions(patient_id, conditions)` | Updated `Patient`                                                     |
+| `add_note(patient_id, text)`             | Updated `Patient`                                                     |
+| `record(patient_id)`                     | Dictionary containing patient details and clinical history            |
+
+### Access control
+
+All methods require the authenticated user to have the MHWP role. Practitioners can only access patients allocated to them.
+
+- `NotFound` is raised when a patient does not exist.
+- `PermissionDenied` is raised when a patient is not allocated to the practitioner.
+- `_require_active()` prevents disabled practitioners from modifying patient records.
+
+### Patient conditions
+
+`set_conditions()` uses `validate_conditions()` to ensure that conditions belong to the predefined list in `app/utils/constants.py`.
+
+Conditions are normalised, duplicates are removed and the updated record is saved through `Repository`.
+
+### Clinical notes
+
+`add_note()` validates the note text and appends a new entry containing:
+
+- `date`: Date the note was created.
+- `author`: Full name of the practitioner.
+- `text`: Validated note content.
+
+Empty notes are rejected. Existing notes are preserved, and changes are saved immediately.
+
+### Patient record retrieval
+
+`record()` returns a dictionary containing:
+
+- Patient details, including name and contact information.
+- Recorded mental health conditions.
+- Previous clinical notes.
+- Five most recent mood entries.
+- Assessment history.
+
+Sensitive authentication information, including password hashes and salts, is excluded from the returned record.
+
+### Implementation status
+
+The service-layer methods have been implemented. Unit tests currently cover patient retrieval, condition updates and note creation.
+
+Integration with the command-line records menu is still pending.
+`set_disabled` sets `is_disabled` to the value it is given, so the same call
+disables and re-enables, and the menu decides which. An unknown `user_id`
+raises `NotFound`, and a user whose role is `admin` raises `ValidationError`:
+an administrator who disabled themselves could not undo it, and the brief asks
+only for MHWPs and patients to be disabled. A disabled user keeps their
+records, their allocation and their appointments, and `auth.py` still lets them
+log in. Refusing their changes is each service's own job, through
+`_require_active()` in `app/services/base.py`.
+
+## Patient service
+
+`PatientService(repo, session)` in `app/services/patient.py` is restricted to
+patient sessions and raises `PermissionDenied` for other roles. All methods
+below are implemented except `crisis_check`, which currently raises
+`NotImplementedError`.
+
+| Method                                                                              | Return value                       |
+| ----------------------------------------------------------------------------------- | ---------------------------------- |
+| `update_profile(first_name=None, last_name=None, email=None, emergency_email=None)` | Updated `Patient`                  |
+| `mood_today()`                                                                      | Latest `MoodEntry` today or `None` |
+| `log_mood(level, comment="", overwrite=False)`                                      | `MoodEntry`                        |
+| `list_moods(days=30)`                                                               | List of `MoodEntry` objects        |
+| `add_journal(text)`                                                                 | `JournalEntry`                     |
+| `list_journals()`                                                                   | List of `JournalEntry` objects     |
+| `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
+| `crisis_check(level)`                                                               | Raises `NotImplementedError`      |
+
+`update_profile` requires an active patient, changes only provided fields, and
+validates supplied names and email addresses. It persists the changes and
+updates the session's patient object; it raises `NotFound` if the patient record
+no longer exists. `mood_today` returns `None` when the patient has no mood entry
+for today, or returns the `MoodEntry` with the greatest ID when there are
+multiple entries for today.
+
+`log_mood` requires an active patient. It accepts mood levels from 1 to 6 and
+trims comments to a maximum of 500 characters. It raises `ValidationError` for
+invalid values and `AlreadyExists` if a mood was already logged today and
+`overwrite` is false. With `overwrite=True`, it updates that mood's existing
+record; otherwise it creates a new record.
+
+`list_moods` requires `days` to be at least 1 and returns only the patient's
+moods from today and the preceding `days - 1` days, newest date and ID first.
+
+`add_journal` requires an active patient, trims the text, rejects empty entries,
+and limits text to 5,000 characters. Each call creates a new journal entry with
+the current timestamp; it does not replace an earlier entry from the same day.
+`list_journals` returns only the patient's entries, newest timestamp and ID
+first.
+
+`my_mhwp` reloads the patient's current allocation. It returns `None` when no
+MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
+`NotFound` if the patient's own account no longer exists.
+
+`crisis_check` is not implemented yet; its future behavior is not part of the
+current service contract.
+
+## Resource service
+
+`ResourceService` in `app/services/resources.py` is a read-only service that
+does not require a session. Its methods are currently interface definitions
+and raise `NotImplementedError`.
+
+| Method                             | Return value                   |
+| ---------------------------------- | ------------------------------ |
+| `ResourceService(catalog_path)`    | Initialised service            |
+| `search(keyword)`                  | Matching `Resource` objects    |
+| `open(resource)`                   | `None`                         |
+| `recommend(patient, recent_moods)` | Recommended `Resource` objects |
+
+The catalogue path points to the resource JSON catalogue
+(`resources/meditations.json`). Search splits the keyword into words, matches
+them against resource titles, tags and descriptions, and ranks resources with
+more matches higher. `open(resource)` opens its URL in the default browser.
+Recommendations use recent moods to find relevant tags (for example,
+low-mood or high-mood support); the extension also maps patient conditions
+and moods to tags, ranks by tag overlap, and returns the top three resources.
+
 ## Questionnaires
 
 `load_questionnaires() -> QuestionnaireSet` loads the questionnaire
@@ -53,6 +225,156 @@ returns assessment history.
 `Session(user)` holds the logged-in user in `session.user`.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
+`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` under the
+next free username (`patient9`, `mhwp4`, ...), keeping the password set on
+`user` (empty if none was typed), and returns it with its ID; any other role raises `PermissionDenied`.
+
+## Application loop
+
+`run(repo)` in `app/cli/app.py` is the application loop. `main()` prepares the
+data folder and the demo users and then calls it, so `main.py` holds no menu
+code. The loop asks for a login, opens the menu for that user's role, and
+returns to the login prompt when the menu is left, so a second user can sign in
+without restarting. `q` at the username prompt ends the program, and `r` opens
+`register_screen(auth)`, which asks for the new account's details and returns
+to the login prompt. Patients can select conditions or press Enter to skip.
+
+`login_screen(auth)` repeats the login prompt until it has a `Session` and
+returns `None` when the user types `q`. It catches `AppError`, not `AuthError`
+alone, because a damaged saved record raises `DataFileError` while the user is
+being looked up; the message is printed and the prompt repeats.
+
+`Services` bundles the services a menu may use, one attribute per role, holding
+`None` for a role the logged-in user does not have.
+`build_services(repo, session)` constructs only the services that user's role
+allows, so the `PermissionDenied` check in each service's constructor is crossed
+once, at login, instead of on every action. `ROLE_MENUS` maps a role name to
+that role's menu function; a role with no entry is told that its menu is not
+available yet.
+
+Every role menu exposes `run(s: Services)` and takes no other argument. A menu
+that needs the logged-in user reads it from the service it already holds, such
+as `s.admin.user`, because `BaseService` stores the session. Menus therefore
+never repeat a permission check that `build_services` has already made.
+
+## Validation
+
+`app/utils/validators.py` holds the shared input validators. Each one returns
+the cleaned value and raises `ValidationError` with a message written for the
+person at the terminal, so a menu can print `str(error)` without rewording it.
+
+| Function                        | Returns     | Cleaning applied                       |
+| ------------------------------- | ----------- | -------------------------------------- |
+| `validate_name(value)`          | `str`       | Trims surrounding whitespace           |
+| `validate_email(value)`         | `str`       | Trims and lowercases                   |
+| `validate_mood_level(value)`    | `int`       | Accepts an `int` or the typed text     |
+| `validate_conditions(names)`    | `list[str]` | Trims, de-duplicates, canonical casing |
+| `validate_text(value, max_len)` | `str`       | Trims before measuring the length      |
+| `validate_int(value, lo, hi)`   | `int`       | Accepts an `int` or the typed text     |
+| `validate_date(value)`          | `date`      | Trims surrounding whitespace           |
+
+`validate_name` accepts letters, spaces, apostrophes and hyphens, and requires
+at least one letter. `validate_email` requires a single `@`, an ASCII local
+part of 1 to 64 characters whose dots are single and neither leading nor
+trailing, and a dotted domain; the whole address may not exceed 320 characters.
+`validate_mood_level` accepts only the keys of `MOOD_LEVELS` in
+`app/utils/constants.py`. `validate_conditions` matches each name against
+`CONDITIONS` in the same file, ignoring case, and returns the casing used
+there, so a saved condition is always spelled the same way.
+`validate_int` checks a whole number against an optional `lo` and `hi`; both
+bounds are inclusive and either may be omitted.
+`validate_date` reads a `YYYY-MM-DD` date and refuses a date that does not
+exist, such as `2026-02-30`.
+
+Empty input raises `ValidationError` in every validator except
+`validate_text`, which returns `""`, and `validate_conditions`, which returns
+an empty list because a patient may have no recorded conditions. A caller that
+lets a field be left blank therefore skips validation itself instead of relying
+on the validator.
+
+## Prompts
+
+`app/cli/prompts.py` collects input and prints output for every menu. Prompt
+text is the caller's, so a prompt that accepts `q` or allows a blank answer
+says so in the string it passes.
+
+`ask(prompt, validator=None, optional=False)` is the base. It trims the answer,
+repeats the prompt while the answer is blank, returns `None` instead when
+`optional` is set, and raises `Back` if the answer is `q`. A `ValidationError`
+from the validator is printed and the prompt repeats, so a prompt never returns
+a value the validator rejected. `ask_name`, `ask_text`, `ask_email`,
+`ask_conditions`, `ask_specialisation`, `ask_int` and `ask_date` wrap it with
+the matching validator; `ask_text` defaults to a maximum of 200 characters, and
+`ask_int` requires both bounds.
+
+| Function                               | Returns     | Notes                                    |
+| -------------------------------------- | ----------- | ---------------------------------------- |
+| `ask_name(prompt, optional)`           | `str`       | Letters, spaces, apostrophes and hyphens |
+| `ask_text(prompt, optional, max_len)`  | `str`       | `max_len` defaults to 200                |
+| `ask_email(prompt, optional)`          | `str`       |                                          |
+| `ask_conditions(prompt, optional)`     | `list[str]` | Condition names; `(none)` returns `[]`   |
+| `ask_specialisation(prompt, optional)` | `str`       | Capped at `MAX_LEN_SPECIALISATION`       |
+| `ask_int(prompt, lo, hi, optional)`    | `int`       | Both bounds required and inclusive       |
+| `ask_choice(prompt, options)`          | `int`       | One index into `options`                 |
+| `ask_multi_choice(prompt, options)`    | `list[int]` | Indices, de-duplicated and sorted        |
+| `ask_yes_no(prompt, default)`          | `bool`      | A blank answer returns `default`         |
+| `ask_multiline(prompt)`                | `str`       | Lines joined with `\n`                   |
+| `ask_date(prompt, optional)`           | `date`      | A `YYYY-MM-DD` date                      |
+
+`ask_name`, `ask_text`, `ask_email`, `ask_conditions`, `ask_specialisation`,
+`ask_int` and `ask_date` return `None` when `optional` is set and the field is left blank, which is how a
+caller allows an empty value instead of relying on the validators. A menu that
+edits an existing record therefore reads `None` as "keep the current value".
+
+`ask_specialisation` is `ask_text` fixed to `MAX_LEN_SPECIALISATION` in
+`app/utils/constants.py`, the same constant `AdminService` validates against,
+so a too-long entry is refused at the prompt and re-asked instead of reaching
+the service and losing the other fields already answered.
+
+`ask_conditions` prints `CONDITIONS` followed by a final `(none)` option and
+returns the chosen names, not indices, so the result can go straight to a
+service. Choosing `(none)` returns an empty list, which is how a patient's
+conditions are cleared; choosing it together with a condition raises
+`ValidationError` and the prompt repeats.
+
+`ask_choice` and `ask_multi_choice` print the options numbered from 1 and
+return 0-based indices, so `options[result]` is the choice. `ask_multi_choice`
+accepts the numbers separated by commas, spaces or both. Both raise `Back` when
+`options` is empty. `ask_yes_no` accepts `y`, `yes`, `n` and `no` in any case.
+`ask_multiline` reads one line at a time until a blank line and raises `Back`
+if nothing was entered. `ask_date` returns a `date`, not a string, so a caller
+that saves it converts it with the helpers below.
+
+`show_table(headers, rows)` pads every column to its widest value, counting the
+header, renders `None` as a blank cell, and prints a message instead of an
+empty table when there are no rows. `print_menu(title, options)` prints the
+title and then each key of `options` as the number shown to the user, so the
+menu chooses its own numbering. `ok`, `info`, `warn` and `fail` print a message
+behind `[ok]`, `[i]`, `[!]` and `[x]`.
+
+Menus raise and catch `Back` to abandon the current action and show the menu
+again; `app/cli/admin_menu.py` shows the shape.
+
+## Dates
+
+`app/utils/dates.py` converts between the stored strings and `date` or
+`datetime` objects. Records hold the strings; services and menus work with the
+objects, so a value is converted once on the way in and once on the way out.
+
+| Function               | Returns    | Format                  |
+| ---------------------- | ---------- | ----------------------- |
+| `today_str()`          | `str`      | `DATE_FMT`, today       |
+| `now_str()`            | `str`      | `DATETIME_FMT`, now     |
+| `date_from_str(s)`     | `date`     | Reads `DATE_FMT`        |
+| `datetime_from_str(s)` | `datetime` | Reads `DATETIME_FMT`    |
+| `datetime_to_str(dt)`  | `str`      | Writes `DATETIME_FMT`   |
+| `week_start(d)`        | `date`     | The Monday of that week |
+| `human(dt)`            | `str`      | `Sat 21 Nov 2026 14:30` |
+
+`date_from_str` and `datetime_from_str` raise `ValueError` for anything they
+cannot read, which `validate_date` turns into a `ValidationError` for the
+prompts. `week_start` is the Monday the admin summary counts a week from, so a
+week runs Monday to Sunday. `human` is for display only; never save its output.
 
 ## Errors and startup
 
@@ -64,8 +386,8 @@ initialises the data folder and creates demo users on the first run.
 `--reset` requires `y` or `yes` before clearing all collections, including
 assessments, and restoring demo users.
 
-Normal startup currently uses a login loop and a menu placeholder in `main.py`.
-The CLI menu loop in `app/cli/app.py` is still to be connected.
+Normal startup hands over to `run(repo)` in `app/cli/app.py`; see
+_Application loop_ above.
 
 ## Types and date formats
 

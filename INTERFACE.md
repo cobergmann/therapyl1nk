@@ -42,11 +42,9 @@ their patients; the patients' records are retained.
 
 ## Admin service
 
-`AdminService` in `app/services/admin.py` provides the administrator's user
-listings and allocation. `AdminService(repo, session)` raises
-`PermissionDenied` unless `session.user` is an administrator, so a non-admin
-cannot hold the service at all. `edit_user`, `set_disabled` and `delete_user`
-are currently interface definitions and raise `NotImplementedError`.
+`AdminService` in `app/services/admin.py` provides user listings, allocation,
+editing, account status changes and deletion. `AdminService(repo, session)`
+raises `PermissionDenied` unless `session.user` is an administrator.
 
 | Method                            | Return value                             |
 | --------------------------------- | ---------------------------------------- |
@@ -63,8 +61,25 @@ unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
 patient is refused rather than silently accepted. Reallocating a patient who
 already has an MHWP succeeds and returns normally; asking for confirmation
 belongs to the menu. The allocation is saved before the `Patient` is returned.
-Writes call `_require_active()`, so a disabled administrator is refused,
-while the listings remain available.
+Writes call `_require_active()`, so a disabled administrator is refused with
+`PermissionDenied`, while `list_patients` and `list_mhwps` do not call it and
+stay available: a disabled user can still log in and read, and only changes are
+refused.
+
+`edit_user` takes the fields as keyword arguments and changes only the ones it
+is given, so an absent field keeps its current value. Each role has its own set
+of editable fields: first and last name and email for both roles, plus
+`emergency_email` and `conditions` for a patient and `specialisation` for an
+MHWP. Any other name, including `username`, `password`, `mhwp_id` and anything
+misspelled, raises `ValidationError` rather than being stored, and an
+administrator account has no editable fields at all. Every value is validated
+again here with the validators below, so a caller that skipped the matching
+prompt cannot write an invalid record. An unknown `user_id` raises `NotFound`.
+The record is saved before the updated `User` is returned.
+
+`delete_user` raises `NotFound` for an unknown ID and `ValidationError` when
+the target is an administrator. For a patient or MHWP, it calls
+`Repository.delete_user_and_records`.
 
 ## MHWP service
 
@@ -120,13 +135,21 @@ Sensitive authentication information, including password hashes and salts, is ex
 The service-layer methods have been implemented. Unit tests currently cover patient retrieval, condition updates and note creation.
 
 Integration with the command-line records menu is still pending.
+`set_disabled` sets `is_disabled` to the value it is given, so the same call
+disables and re-enables, and the menu decides which. An unknown `user_id`
+raises `NotFound`, and a user whose role is `admin` raises `ValidationError`:
+an administrator who disabled themselves could not undo it, and the brief asks
+only for MHWPs and patients to be disabled. A disabled user keeps their
+records, their allocation and their appointments, and `auth.py` still lets them
+log in. Refusing their changes is each service's own job, through
+`_require_active()` in `app/services/base.py`.
 
 ## Patient service
 
 `PatientService(repo, session)` in `app/services/patient.py` is restricted to
-patient sessions and raises `PermissionDenied` for other roles. Profile updates
-and today's mood lookup are implemented; the remaining methods in the table
-are interface definitions and raise `NotImplementedError`.
+patient sessions and raises `PermissionDenied` for other roles. All methods
+below are implemented except `crisis_check`, which currently raises
+`NotImplementedError`.
 
 | Method                                                                              | Return value                       |
 | ----------------------------------------------------------------------------------- | ---------------------------------- |
@@ -137,7 +160,7 @@ are interface definitions and raise `NotImplementedError`.
 | `add_journal(text)`                                                                 | `JournalEntry`                     |
 | `list_journals()`                                                                   | List of `JournalEntry` objects     |
 | `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
-| `crisis_check(level)`                                                               | Crisis message or `None`           |
+| `crisis_check(level)`                                                               | Raises `NotImplementedError`      |
 
 `update_profile` requires an active patient, changes only provided fields, and
 validates supplied names and email addresses. It persists the changes and
@@ -146,11 +169,27 @@ no longer exists. `mood_today` returns `None` when the patient has no mood entry
 for today, or returns the `MoodEntry` with the greatest ID when there are
 multiple entries for today.
 
-The remaining methods' intended behavior is: mood history includes today and
-the preceding `days - 1` days; logging a mood overwrites today's entry only
-when `overwrite=True`; journal entries are for today and replace an existing
-entry for that day; journal history is most recent first; and the crisis-check
-extension returns `CRISIS_TEXT` at or below its threshold.
+`log_mood` requires an active patient. It accepts mood levels from 1 to 6 and
+trims comments to a maximum of 500 characters. It raises `ValidationError` for
+invalid values and `AlreadyExists` if a mood was already logged today and
+`overwrite` is false. With `overwrite=True`, it updates that mood's existing
+record; otherwise it creates a new record.
+
+`list_moods` requires `days` to be at least 1 and returns only the patient's
+moods from today and the preceding `days - 1` days, newest date and ID first.
+
+`add_journal` requires an active patient, trims the text, rejects empty entries,
+and limits text to 5,000 characters. Each call creates a new journal entry with
+the current timestamp; it does not replace an earlier entry from the same day.
+`list_journals` returns only the patient's entries, newest timestamp and ID
+first.
+
+`my_mhwp` reloads the patient's current allocation. It returns `None` when no
+MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
+`NotFound` if the patient's own account no longer exists.
+
+`crisis_check` is not implemented yet; its future behavior is not part of the
+current service contract.
 
 ## Resource service
 
@@ -186,6 +225,9 @@ returns assessment history.
 `Session(user)` holds the logged-in user in `session.user`.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
+`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` under the
+next free username (`patient9`, `mhwp4`, ...), keeping the password set on
+`user` (empty if none was typed), and returns it with its ID; any other role raises `PermissionDenied`.
 
 ## Application loop
 
@@ -193,7 +235,9 @@ returns assessment history.
 data folder and the demo users and then calls it, so `main.py` holds no menu
 code. The loop asks for a login, opens the menu for that user's role, and
 returns to the login prompt when the menu is left, so a second user can sign in
-without restarting. `q` at the username prompt ends the program.
+without restarting. `q` at the username prompt ends the program, and `r` opens
+`register_screen(auth)`, which asks for the new account's details and returns
+to the login prompt. Patients can select conditions or press Enter to skip.
 
 `login_screen(auth)` repeats the login prompt until it has a `Session` and
 returns `None` when the user types `q`. It catches `AppError`, not `AuthError`
@@ -243,8 +287,10 @@ bounds are inclusive and either may be omitted.
 exist, such as `2026-02-30`.
 
 Empty input raises `ValidationError` in every validator except
-`validate_text`, which returns `""`. A caller that lets a field be left blank
-therefore skips validation itself instead of relying on the validator.
+`validate_text`, which returns `""`, and `validate_conditions`, which returns
+an empty list because a patient may have no recorded conditions. A caller that
+lets a field be left blank therefore skips validation itself instead of relying
+on the validator.
 
 ## Prompts
 
@@ -256,24 +302,40 @@ says so in the string it passes.
 repeats the prompt while the answer is blank, returns `None` instead when
 `optional` is set, and raises `Back` if the answer is `q`. A `ValidationError`
 from the validator is printed and the prompt repeats, so a prompt never returns
-a value the validator rejected. `ask_text`, `ask_email` and `ask_int` wrap it
-with the matching validator; `ask_text` defaults to a maximum of 200
-characters, and `ask_int` requires both bounds.
+a value the validator rejected. `ask_name`, `ask_text`, `ask_email`,
+`ask_conditions`, `ask_specialisation`, `ask_int` and `ask_date` wrap it with
+the matching validator; `ask_text` defaults to a maximum of 200 characters, and
+`ask_int` requires both bounds.
 
-| Function                              | Returns     | Notes                              |
-| ------------------------------------- | ----------- | ---------------------------------- |
-| `ask_text(prompt, optional, max_len)` | `str`       | `max_len` defaults to 200          |
-| `ask_email(prompt, optional)`         | `str`       |                                    |
-| `ask_int(prompt, lo, hi, optional)`   | `int`       | Both bounds required and inclusive |
-| `ask_choice(prompt, options)`         | `int`       | One index into `options`           |
-| `ask_multi_choice(prompt, options)`   | `list[int]` | Indices, de-duplicated and sorted  |
-| `ask_yes_no(prompt, default)`         | `bool`      | A blank answer returns `default`   |
-| `ask_multiline(prompt)`               | `str`       | Lines joined with `\n`             |
-| `ask_date(prompt, optional)`          | `date`      | A `YYYY-MM-DD` date                |
+| Function                               | Returns     | Notes                                    |
+| -------------------------------------- | ----------- | ---------------------------------------- |
+| `ask_name(prompt, optional)`           | `str`       | Letters, spaces, apostrophes and hyphens |
+| `ask_text(prompt, optional, max_len)`  | `str`       | `max_len` defaults to 200                |
+| `ask_email(prompt, optional)`          | `str`       |                                          |
+| `ask_conditions(prompt, optional)`     | `list[str]` | Condition names; `(none)` returns `[]`   |
+| `ask_specialisation(prompt, optional)` | `str`       | Capped at `MAX_LEN_SPECIALISATION`       |
+| `ask_int(prompt, lo, hi, optional)`    | `int`       | Both bounds required and inclusive       |
+| `ask_choice(prompt, options)`          | `int`       | One index into `options`                 |
+| `ask_multi_choice(prompt, options)`    | `list[int]` | Indices, de-duplicated and sorted        |
+| `ask_yes_no(prompt, default)`          | `bool`      | A blank answer returns `default`         |
+| `ask_multiline(prompt)`                | `str`       | Lines joined with `\n`                   |
+| `ask_date(prompt, optional)`           | `date`      | A `YYYY-MM-DD` date                      |
 
-`ask_text`, `ask_email`, `ask_int` and `ask_date` return `None` when `optional`
-is set and the field is left blank, which is how a caller allows an empty value
-instead of relying on the validators.
+`ask_name`, `ask_text`, `ask_email`, `ask_conditions`, `ask_specialisation`,
+`ask_int` and `ask_date` return `None` when `optional` is set and the field is left blank, which is how a
+caller allows an empty value instead of relying on the validators. A menu that
+edits an existing record therefore reads `None` as "keep the current value".
+
+`ask_specialisation` is `ask_text` fixed to `MAX_LEN_SPECIALISATION` in
+`app/utils/constants.py`, the same constant `AdminService` validates against,
+so a too-long entry is refused at the prompt and re-asked instead of reaching
+the service and losing the other fields already answered.
+
+`ask_conditions` prints `CONDITIONS` followed by a final `(none)` option and
+returns the chosen names, not indices, so the result can go straight to a
+service. Choosing `(none)` returns an empty list, which is how a patient's
+conditions are cleared; choosing it together with a condition raises
+`ValidationError` and the prompt repeats.
 
 `ask_choice` and `ask_multi_choice` print the options numbered from 1 and
 return 0-based indices, so `options[result]` is the choice. `ask_multi_choice`

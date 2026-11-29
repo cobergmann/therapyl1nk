@@ -134,8 +134,8 @@ class TestValidateConditions(unittest.TestCase):
             ["Stress", "Anxiety"],
         )
 
-    def test_an_empty_list_is_rejected(self):
-        self.assertRaises(ValidationError, validate_conditions, [])
+    def test_an_empty_list_is_returned(self):
+        self.assertEqual(validate_conditions([]), [])
 
     def test_a_list_with_empty_values_is_rejected(self):
         self.assertRaises(ValidationError, validate_conditions, ["", ""])

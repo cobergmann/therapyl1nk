@@ -1,0 +1,7 @@
+{
+  "host": "",
+  "port": 587,
+  "username": "",
+  "password": "",
+  "from_email": ""
+}

@@ -1,10 +1,25 @@
-
-"""P1: create fictional demo users with empty passwords."""
+"""P1: create fictional demo users with empty passwords. P5 adds their mood history."""
 
 from __future__ import annotations
 
-from app.storage.repository import Repository
+from datetime import date, timedelta
+
+from app.models.mood import MoodEntry
 from app.models.user import Admin, MHWP, Patient
+from app.storage.repository import Repository
+from app.utils.constants import DATE_FMT
+
+# Thirty daily moods for every allocated patient. patient8 is left blank on purpose.
+MOOD_DAYS = 30
+MOOD_USERNAMES = (
+    "patient1",
+    "patient2",
+    "patient3",
+    "patient4",
+    "patient5",
+    "patient6",
+    "patient7",
+)
 
 
 # username, first name, last name, email, specialisation
@@ -58,3 +73,52 @@ def create_demo_data(repo: Repository) -> None:
         )
 
         repo.add("users", patient.to_dict())
+    seed_moods(repo)
+
+
+def seed_moods(repo: Repository) -> None:
+    """Store 30 consecutive daily moods, ending today, for patient1-patient7.
+
+    Alice (patient1) finishes on three low days so the later alert has something to find.
+    Hugo (patient8) has no moods.
+    """
+    today = date.today()
+    start = today - timedelta(days=MOOD_DAYS - 1)
+    # One write for the whole history. Saving once per day rewrites the file hundreds of times.
+    records = repo.get_all("moods")
+    next_id = 1
+    for existing in records:
+        if existing["id"] >= next_id:
+            next_id = existing["id"] + 1
+    for username in MOOD_USERNAMES:
+        user = repo.get_user_by_username(username)
+        if user is None:
+            continue
+        levels = _mood_levels(username)
+        for offset, level in enumerate(levels):
+            mood_date = (start + timedelta(days=offset)).strftime(DATE_FMT)
+            comment = ""
+            if offset == MOOD_DAYS - 1 and username == "patient1":
+                comment = "Hard to get going today."
+            elif offset == MOOD_DAYS - 1 and username == "patient3":
+                comment = "Slept better than last week."
+            entry = MoodEntry(user["id"], mood_date, level, comment, mood_id=next_id)
+            records.append(entry.to_dict())
+            next_id += 1
+    repo._save("moods", records)
+
+
+def _mood_levels(username: str) -> list[int]:
+    """Thirty levels, oldest first. Only Alice ends on a low streak."""
+    if username == "patient1":
+        return [6] * 5 + [5] * 5 + [4] * 8 + [3] * 9 + [2] * 3
+    base = {
+        "patient2": 4,
+        "patient3": 5,
+        "patient4": 4,
+        "patient5": 3,
+        "patient6": 5,
+        "patient7": 4,
+    }[username]
+    wobble = (0, 1, 0, 0, 1)
+    return [base + wobble[index % 5] for index in range(MOOD_DAYS)]

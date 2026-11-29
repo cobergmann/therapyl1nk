@@ -1,0 +1,218 @@
+TherapyLink — P5 week 1 and week 2 (Statistics and charts)
+=============================================================
+
+Role
+----
+P5 owns the mood statistics, the MHWP dashboard, the admin summary,
+and the mood charts.
+
+Brief items: A-e (admin summary), M-e (dashboard and mood charts).
+Extension, later: mood trend summary and low-mood alert.
+
+Files
+-----
+app/services/analytics.py    calculations and the analytics service
+app/cli/charts.py            terminal chart and HTML chart
+app/cli/mhwp_menu.py         MHWP menu, including the dashboard table
+app/cli/admin_menu.py        admin menu; option 5 is the P5 summary
+app/storage/seed.py          30 days of demo moods (added to the existing demo users)
+app/utils/constants.py       LOW_MOOD_THRESHOLD = 2, LOW_STREAK_DAYS = 3
+tests/test_analytics.py      tests for this week's work
+
+Week 2 (this update)
+---------------------
+A-e admin summary, and the MHWP dashboard summary table.
+
+Log in as admin (Sam Taylor). The menu is:
+
+ADMIN MENU
+ 1  Allocate a patient to an MHWP     (P2, coming soon)
+ 2  Edit a user                       (P2, coming soon)
+ 3  Disable / enable a user           (P2, coming soon)
+ 4  Delete a user                     (P2, coming soon)
+ 5  Summary                           (P5)
+ 0  Log out
+
+Option 5 prints:
+
+SUMMARY  (week of Mon 16 Nov 2026)
+ Patients: 8   MHWPs: 3   Unallocated: 1   Disabled users: 0
+ MHWP               Patients   Confirmed this week
+ Ben Jones          3          0
+ Priya Shah         2          0
+ Tom O'Neill        2          0
+
+The week is Monday to Sunday. "Confirmed this week" counts appointments
+whose status is CONFIRMED and whose start falls in that week. The demo
+data has no appointments yet, so the column is 0 until bookings exist.
+A requested or cancelled appointment is not counted. Hugo Silva is the
+one unallocated patient.
+
+The dashboard table is option 4 on the MHWP menu. For Ben Jones it lists
+Alice, Omar and Carl with last mood, 7-day average, low-mood streak and
+next appointment. A patient with no moods shows "-". There are no
+appointments in the demo data, so Next appointment is "-".
+
+What this drop contains
+-----------------------
+1. Mood calculations (Pandas), the MHWP dashboard table, the admin
+   summary, low-mood alerts, and the terminal and HTML charts.
+
+2. Demo data: patient1 to patient7 each have 30 daily moods, ending today.
+   patient8 (Hugo) has no moods. python main.py --reset restores this
+   together with the demo users.
+
+3. main.py opens the MHWP menu for an MHWP and the admin menu for an
+   administrator, with AnalyticsService attached. MHWP option 4 prints the
+   dashboard table and then a chart. Admin option 5 prints the summary.
+   The other options in those menus still print "coming soon".
+
+4. The login screen lists every saved username under Administrator, MHWP,
+   or Patient, before it asks for a username.
+
+Who is Ben Jones?
+-----------------
+Ben Jones is an MHWP, not a patient. The username is mhwp1.
+Logging in as mhwp1 means you are Ben Jones, which is why the welcome
+line says "Welcome back, Ben Jones (mhwp)."
+
+The dashboard lists his patients. It does not list Ben himself.
+For mhwp1 those patients are Alice Smith, Omar Haddad and Carl Wu.
+Priya Shah (mhwp2) and Tom O'Neill (mhwp3) are the other practitioners.
+Each has their own patients. Hugo Silva (patient8) has no MHWP, so he
+appears on nobody's dashboard.
+
+Accounts on the login screen
+----------------------------
+Password for every account is empty: press Enter.
+
+Administrator
+  admin        Sam Taylor
+
+MHWP (practitioner, not a patient)
+  mhwp1        Ben Jones
+  mhwp2        Priya Shah
+  mhwp3        Tom O'Neill
+
+Patient
+  patient1     Alice Smith        MHWP: Ben Jones
+  patient2     Omar Haddad        MHWP: Ben Jones
+  patient3     Carl Wu            MHWP: Ben Jones
+  patient4     Dana Patel         MHWP: Priya Shah
+  patient5     Emma-Rose Brown    MHWP: Priya Shah
+  patient6     Chloé Martin       MHWP: Tom O'Neill
+  patient7     Grace Okafor       MHWP: Tom O'Neill
+  patient8     Hugo Silva         no MHWP
+
+Calculations (working now)
+--------------------------
+mood_frame(moods) -> DataFrame
+    Index: date. Column: level. Duplicate dates keep the last entry.
+
+weekly_mean(df) -> Series
+    Mean level for each week (resample "W").
+
+rolling_mean(df, days=7) -> float
+    Mean level over the last `days` calendar days, ending on the latest entry.
+    An empty frame returns 0.0.
+
+low_streak(df, threshold=LOW_MOOD_THRESHOLD) -> int
+    How many days in a row, counting back from the latest day, are at or
+    below the threshold. A missing calendar day ends the streak.
+    The default threshold is 2 (Bad).
+
+trend(df, days=7) -> "up" | "down" | "flat"
+    Compares the newer half of that window with the older half.
+
+Service methods
+----------------
+AnalyticsService(repo, session) is created in main.show_menus and passed
+to the MHWP menu as s.analytics.
+
+patient_summary(patient_id) -> dict
+    Keys: patient_id, name, last_mood, avg7, avg30, low_streak, trend,
+    next_appointment. last_mood is a MoodEntry, or None when there are no moods.
+
+dashboard(mhwp_id) -> list[dict]
+    M-e. One patient_summary per patient allocated to this MHWP, ordered by username.
+
+admin_summary() -> dict
+    A-e. Keys: patients, mhwps, unallocated, disabled, week_start, per_mhwp.
+    Each per_mhwp item is {name, patients, confirmed_this_week}.
+    The admin menu option 5 prints this. week_start is the Monday.
+
+alerts(mhwp_id) -> list[str]
+    Printed at MHWP login. A patient appears after LOW_STREAK_DAYS (3) days
+    at or below level 2. The message says it is for information only,
+    not a diagnosis.
+
+Charts
+------
+text_bar_chart(moods, days=14) -> str
+    One line per day: date, a # bar of length level * 2, and the level name.
+    The bar stays as # where a terminal cannot show block characters.
+
+write_html_chart(patient, moods, out_dir) -> Path
+    An HTML page with an inline SVG line chart. Points use the colours in
+    MOOD_LEVELS. The menu will open the file in a browser.
+
+MHWP menu
+---------
+MHWP MENU
+ 1  My calendar                  (M-a, P4 fills this in)
+ 2  Confirm / cancel requests    (M-b, P4 fills this in)
+ 3  Patient records              (M-c / M-d, P6 fills this in)
+ 4  Dashboard                    (M-e, P5)
+ 0  Log out
+
+The menu reads the choice through prompts.ask_int when that function exists.
+Until then it reads the line itself. q goes back (here, that logs out).
+A choice outside 0-4 asks again.
+
+Demo moods
+----------
+patient1  Alice Smith   6, then 5, then 4, then 3, then three days at 2.
+                        Last comment: "Hard to get going today."
+                        Last 7 days trend down. Low streak is 3.
+patient2  Omar Haddad   around 4
+patient3  Carl Wu       around 5. Last comment: "Slept better than last week."
+patient4  Dana Patel    around 4
+patient5  Emma-Rose Brown  around 3
+patient6  Chloé Martin  around 5
+patient7  Grace Okafor  around 4
+patient8  Hugo Silva    no moods (unallocated)
+
+Only Alice ends on a low streak. Levels stay between 1 and 6.
+Each patient has one mood per day. Dates are YYYY-MM-DD.
+
+How to try it
+-------------
+Quit any running python main.py first (0, or Ctrl+C), then start it again.
+
+python main.py
+
+The login screen prints the three categories above.
+
+Week 2, admin summary:
+Username: admin
+Password: (press Enter)
+Choose 5. Choose 0 to log out.
+
+Week 2, dashboard table, then a chart:
+Username: mhwp1
+Password: (press Enter)
+You are Ben Jones. Choose 4 for his patient table, then 1 for Alice's chart.
+Choose 0 to log out.
+
+MHWP options 1, 2 and 3, and admin options 1 to 4, still print "coming soon".
+
+Tests: python -m unittest discover -s tests -t .
+Pandas is imported only when a calculation runs.
+Install with: python -m pip install numpy pandas
+
+Still owned by other people
+--------------------------
+MHWP options 1 and 2 (calendar, confirm / cancel) are P4.
+MHWP option 3 (patient records) is P6.
+Admin options 1 to 4 (allocate, edit, disable, delete) are P2.
+P2's menu file calls the P5 summary; those four actions are still placeholders.

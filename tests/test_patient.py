@@ -1,17 +1,30 @@
 from unittest.mock import patch
 
 from app.services.patient import PatientService
+from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
-from app.models.user import Patient
-from app.utils.errors import NotFound, PermissionDenied, ValidationError
+from app.models.user import MHWP, Patient
+from app.utils.errors import AlreadyExists, NotFound, PermissionDenied, ValidationError
 from tests.base import RepoTestCase
+
 
 
 class PatientServiceTestCase(RepoTestCase):
     def setUp(self):
         super().setUp()
+
         self.session = self.login("patient1")
-        self.patient_service = PatientService(self.repo, self.session)
+
+        # Remove pre-seeded mood history for this test patient
+        # to keep patient service tests isolated.
+        for mood in self.repo.find(
+            "moods", patient_id=self.session.user.id
+        ):
+            self.repo.delete("moods", mood["id"])
+
+        self.patient_service = PatientService(
+            self.repo, self.session
+        )
 
 
 class TestPatientServiceInit(PatientServiceTestCase):
@@ -120,3 +133,178 @@ class TestMoodToday(PatientServiceTestCase):
         self.assertEqual(mood.id, latest_id)
         self.assertEqual(mood.level, 5)
         self.assertEqual(mood.comment, "Latest")
+
+
+class TestLogMood(PatientServiceTestCase):
+    def test_duplicate_mood_requires_overwrite(self):
+        today = "2026-11-29"
+
+        with patch("app.services.patient.today_str", return_value=today):
+            first = self.patient_service.log_mood(3, "Okay")
+
+            with self.assertRaises(AlreadyExists):
+                self.patient_service.log_mood(5, "Better")
+
+            updated = self.patient_service.log_mood(
+                5,
+                "Better",
+                overwrite=True,
+            )
+
+        self.assertEqual(updated.id, first.id)
+        self.assertEqual(updated.level, 5)
+        self.assertEqual(updated.comment, "Better")
+
+        records = self.repo.find("moods", patient_id=self.session.user.id)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["level"], 5)
+
+    def test_invalid_mood_values_are_not_saved(self):
+        with self.assertRaises(ValidationError):
+            self.patient_service.log_mood(0)
+
+        with self.assertRaises(ValidationError):
+            self.patient_service.log_mood(3, "x" * 501)
+
+        self.assertEqual(
+            self.repo.find("moods", patient_id=self.session.user.id),
+            [],
+        )
+
+    def test_disabled_patient_cannot_log_mood(self):
+        self.session.user.is_disabled = True
+
+        with self.assertRaises(PermissionDenied):
+            self.patient_service.log_mood(3)
+
+
+class TestListMoods(PatientServiceTestCase):
+    def test_returns_patient_moods_in_range_newest_first(self):
+        patient_id = self.session.user.id
+        mood_ids = {}
+        records = (
+            ("2026-11-26", 1, "Too old"),
+            ("2026-11-27", 2, "First day in range"),
+            ("2026-11-29", 3, "Earlier today"),
+            ("2026-11-29", 4, "Later today"),
+            ("2026-11-30", 5, "Future"),
+        )
+        for date, level, comment in records:
+            mood_ids[comment] = self.repo.add("moods", {
+                "patient_id": patient_id,
+                "date": date,
+                "level": level,
+                "comment": comment,
+            })
+        self.repo.add("moods", {
+            "patient_id": patient_id + 1,
+            "date": "2026-11-29",
+            "level": 6,
+            "comment": "Another patient",
+        })
+
+        with patch("app.services.patient.today_str", return_value="2026-11-29"):
+            moods = self.patient_service.list_moods(days=3)
+
+        self.assertEqual(
+            [mood.id for mood in moods],
+            [
+                mood_ids["Later today"],
+                mood_ids["Earlier today"],
+                mood_ids["First day in range"],
+            ],
+        )
+        self.assertTrue(all(mood.patient_id == patient_id for mood in moods))
+
+    def test_days_must_be_positive(self):
+        with self.assertRaises(ValidationError):
+            self.patient_service.list_moods(days=0)
+
+
+class TestJournals(PatientServiceTestCase):
+    def test_add_journal_trims_and_persists_entry(self):
+        timestamp = "2026-11-29T11:00"
+
+        with patch("app.services.patient.now_str", return_value=timestamp):
+            entry = self.patient_service.add_journal("  Today was difficult.  ")
+
+        self.assertIsInstance(entry, JournalEntry)
+        self.assertEqual(entry.patient_id, self.session.user.id)
+        self.assertEqual(entry.timestamp, timestamp)
+        self.assertEqual(entry.text, "Today was difficult.")
+        self.assertEqual(self.repo.get("journals", entry.id), entry.to_dict())
+
+    def test_add_journal_rejects_empty_or_oversized_text(self):
+        for text in ("   ", "x" * 5001):
+            with self.subTest(text_length=len(text)):
+                with self.assertRaises(ValidationError):
+                    self.patient_service.add_journal(text)
+
+        self.assertEqual(
+            self.repo.find("journals", patient_id=self.session.user.id),
+            [],
+        )
+
+    def test_disabled_patient_cannot_add_journal(self):
+        self.session.user.is_disabled = True
+
+        with self.assertRaises(PermissionDenied):
+            self.patient_service.add_journal("A journal entry")
+
+    def test_list_journals_returns_only_this_patients_entries_newest_first(self):
+        patient_id = self.session.user.id
+        records = (
+            ("2026-11-28T09:00", "Oldest"),
+            ("2026-11-29T10:00", "Earlier"),
+            ("2026-11-29T10:00", "Latest"),
+        )
+        expected_ids = []
+        for timestamp, text in records:
+            expected_ids.append(self.repo.add("journals", {
+                "patient_id": patient_id,
+                "timestamp": timestamp,
+                "text": text,
+            }))
+        self.repo.add("journals", {
+            "patient_id": patient_id + 1,
+            "timestamp": "2026-11-29T12:00",
+            "text": "Another patient's entry",
+        })
+
+        entries = self.patient_service.list_journals()
+
+        self.assertEqual(
+            [entry.id for entry in entries],
+            [expected_ids[2], expected_ids[1], expected_ids[0]],
+        )
+        self.assertEqual(
+            [entry.text for entry in entries],
+            ["Latest", "Earlier", "Oldest"],
+        )
+
+
+class TestMyMHWP(PatientServiceTestCase):
+    def test_returns_assigned_mhwp(self):
+        mhwp = self.patient_service.my_mhwp()
+
+        self.assertIsInstance(mhwp, MHWP)
+        self.assertEqual(mhwp.username, "mhwp1")
+
+    def test_returns_none_for_unassigned_patient(self):
+        session = self.login("patient8")
+        service = PatientService(self.repo, session)
+
+        self.assertIsNone(service.my_mhwp())
+
+    def test_returns_none_when_assignment_does_not_point_to_an_mhwp(self):
+        patient_record = self.repo.get("users", self.session.user.id)
+        patient_record["mhwp_id"] = self.session.user.id
+        self.repo.update("users", patient_record)
+
+        self.assertIsNone(self.patient_service.my_mhwp())
+
+    def test_missing_patient_record_raises_not_found(self):
+        self.repo.delete("users", self.session.user.id)
+
+        with self.assertRaises(NotFound):
+            self.patient_service.my_mhwp()

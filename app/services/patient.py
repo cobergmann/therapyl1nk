@@ -1,12 +1,14 @@
+from datetime import timedelta
 from typing import Optional
 
 from app.services.base import BaseService
 from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
 from app.models.user import MHWP, Patient, user_from_dict
-from app.utils.dates import today_str
-from app.utils.errors import NotFound
-from app.utils.validators import validate_email, validate_name
+from app.utils.constants import DATE_FMT
+from app.utils.dates import date_from_str, now_str, today_str
+from app.utils.errors import AlreadyExists, NotFound, ValidationError
+from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
 
 
 class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo, self.session, self.user, self._require_role, self._require_active
@@ -66,27 +68,109 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
     
 
     def log_mood(self, level: int, comment: str = "", overwrite: bool = False) -> MoodEntry:
-        """Log a mood entry for today. If an entry already exists for today, it will be overwritten if
-        overwrite is True, otherwise a new entry will be created."""
-        raise NotImplementedError
+        """Log today's mood (one entry per day). Raises AlreadyExists if today already has an
+        entry and overwrite is False; if overwrite is True the existing entry is updated."""
+        self._require_active()     # Write method, so guard first (services/base.py).
+        level = validate_mood_level(level)  # Validate mood level (0-10).
+        comment = validate_text(comment or "", 500)  # Validate comment length (max 500 chars).
+        existing = self.mood_today()
+
+        if existing is not None and not overwrite:
+            raise AlreadyExists("Mood entry for today already exists. Use overwrite=True to update it.")
+
+        if existing is not None: # overwrite=True: change the SAME record (keeps its id, so still one row per day).
+            existing.level = level
+            existing.comment = comment
+            self.repo.update("moods", existing.to_dict())
+            # repo.update (storage/repository.py) finds the record by its "id" and rewrites the
+            # file atomically. MoodEntry.to_dict() includes the id, so this matches.
+            return existing
+
+        # No entry yet: build a model object (models/mood.py). Positional order is
+        # (patient_id, date, level, comment). The id is still None here.
+        entry = MoodEntry(self.user.id, today_str(), level, comment)
+        
+        # repo.add assigns the next id, saves moods.json, and RETURNS that id (not the record).
+        # So we store it back on the object before returning.   
+        entry.id = self.repo.add("moods", entry.to_dict())
+        return entry
+            
 
     def list_moods(self, days: int = 30) -> list[MoodEntry]:
         """Return a list of mood entries for the past 'days' days, including today. If days is not provided,
         it defaults to 30."""
-        raise NotImplementedError
+
+        # Reuse validate_int (validators.py): rejects non-numbers and anything below 1, so
+        # days=0 or days=-5 raise a clear ValidationError instead of returning odd results.
+        days = validate_int(days, lo = 1)
+
+        today = date_from_str(today_str())
+
+        first_day = (today - timedelta(days=days-1)).strftime(DATE_FMT  )  # Subtract days-1 to include today in the range.
+        last_day = today.strftime(DATE_FMT)
+
+        records = self.repo.find("moods", patient_id = self.user.id)
+
+        in_range = [r for r in records if first_day <= r["date"] <= last_day]
+        in_range.sort(key=lambda r: (r["date"], r["id"]), reverse=True)
+        return [MoodEntry.from_dict(r) for r in in_range]
 
     def add_journal(self, text: str) -> JournalEntry:
         """Add a journal entry for today. If an entry already exists for today, it will be overwritten.
            Empty text will be validated."""
-        raise NotImplementedError   
+        self._require_active()             
+
+        # Strips surrounding whitespace and rejects text over 5000 chars (plan's limit).
+        # Returns "" for blank input rather than raising, because it is also used for optional fields.
+        text = validate_text(text, 5000)
+
+        # So the empty check is ours to do. The menu already handles "press Enter to cancel";
+        # this is the second line of defence if the service is called some other way.
+        if not text:
+            raise ValidationError("A journal entry cannot be empty.")
+
+        # now_str() = "2026-11-29T21:14": date AND time to the minute (the brief wants the
+        # latest date and time). Constructor order (models/journal.py): patient_id, timestamp, text.
+        entry = JournalEntry(self.user.id, now_str(), text)
+
+        # Always a NEW record: add() assigns the id, saves journals.json, returns the id.
+        entry.id = self.repo.add("journals", entry.to_dict())
+        return entry  
 
     def list_journals(self) -> list[JournalEntry]:
         """Return a list of journal entries. Most recents first."""
-        raise NotImplementedError
+        # Read method: no guard. patient_id filter = a patient only ever sees their own entries.
+        records = self.repo.find("journals", patient_id=self.user.id)
+
+        # find() returns a NEW list, so sorting it in place doesn't touch the stored data.
+        # Timestamps are "YYYY-MM-DDTHH:MM", which sort correctly as plain text.
+        # reverse=True gives newest first; id breaks ties when two entries share a minute.
+        records.sort(key=lambda r: (r["timestamp"], r["id"]), reverse=True)
+
+        return [JournalEntry.from_dict(r) for r in records]    # dicts -> model objects
 
     def my_mhwp(self) -> Optional[MHWP]:
         """Return the MHWP assigned to the patient, or None if no MHWP is assigned."""
-        raise NotImplementedError
+
+        # Reload from disk (see update_profile): self.user is a login-time snapshot, so its
+        # mhwp_id may be out of date if the admin has allocated someone since.
+        record = self.repo.get("users", self.user.id)
+        if record is None:                                  # account deleted mid-session
+            raise NotFound("Account no longer exists.")
+        patient = user_from_dict(record)                    # dict -> Patient (models/user.py)
+
+        if patient.mhwp_id is None:                         # not allocated yet: a normal case, not an error
+            return None
+
+        # The assigned MHWP is just another row in users.json, found by its id.
+        mhwp_record = self.repo.get("users", patient.mhwp_id)
+
+        # Defensive: return None if the id points nowhere, or at a user who isn't an MHWP.
+        # MHWP.ROLE is the class attribute "mhwp" (models/user.py), so there's no magic string here.
+        if mhwp_record is None or mhwp_record["role"] != MHWP.ROLE:
+            return None
+
+        return user_from_dict(mhwp_record)                  # dict -> MHWP object
 
     def crisis_check(self, level: int) -> Optional[str]:
         """Return a crisis message if the level is above a certain threshold, otherwise return None.

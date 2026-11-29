@@ -147,9 +147,9 @@ log in. Refusing their changes is each service's own job, through
 ## Patient service
 
 `PatientService(repo, session)` in `app/services/patient.py` is restricted to
-patient sessions and raises `PermissionDenied` for other roles. Profile updates
-and today's mood lookup are implemented; the remaining methods in the table
-are interface definitions and raise `NotImplementedError`.
+patient sessions and raises `PermissionDenied` for other roles. All methods
+below are implemented except `crisis_check`, which currently raises
+`NotImplementedError`.
 
 | Method                                                                              | Return value                       |
 | ----------------------------------------------------------------------------------- | ---------------------------------- |
@@ -160,7 +160,7 @@ are interface definitions and raise `NotImplementedError`.
 | `add_journal(text)`                                                                 | `JournalEntry`                     |
 | `list_journals()`                                                                   | List of `JournalEntry` objects     |
 | `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
-| `crisis_check(level)`                                                               | Crisis message or `None`           |
+| `crisis_check(level)`                                                               | Raises `NotImplementedError`      |
 
 `update_profile` requires an active patient, changes only provided fields, and
 validates supplied names and email addresses. It persists the changes and
@@ -169,11 +169,27 @@ no longer exists. `mood_today` returns `None` when the patient has no mood entry
 for today, or returns the `MoodEntry` with the greatest ID when there are
 multiple entries for today.
 
-The remaining methods' intended behavior is: mood history includes today and
-the preceding `days - 1` days; logging a mood overwrites today's entry only
-when `overwrite=True`; journal entries are for today and replace an existing
-entry for that day; journal history is most recent first; and the crisis-check
-extension returns `CRISIS_TEXT` at or below its threshold.
+`log_mood` requires an active patient. It accepts mood levels from 1 to 6 and
+trims comments to a maximum of 500 characters. It raises `ValidationError` for
+invalid values and `AlreadyExists` if a mood was already logged today and
+`overwrite` is false. With `overwrite=True`, it updates that mood's existing
+record; otherwise it creates a new record.
+
+`list_moods` requires `days` to be at least 1 and returns only the patient's
+moods from today and the preceding `days - 1` days, newest date and ID first.
+
+`add_journal` requires an active patient, trims the text, rejects empty entries,
+and limits text to 5,000 characters. Each call creates a new journal entry with
+the current timestamp; it does not replace an earlier entry from the same day.
+`list_journals` returns only the patient's entries, newest timestamp and ID
+first.
+
+`my_mhwp` reloads the patient's current allocation. It returns `None` when no
+MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
+`NotFound` if the patient's own account no longer exists.
+
+`crisis_check` is not implemented yet; its future behavior is not part of the
+current service contract.
 
 ## Resource service
 

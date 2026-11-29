@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime, date, time, timedelta
 from pathlib import Path
@@ -7,6 +8,15 @@ from typing import Optional
 from app.models.appointment import Appointment
 from app.models.user import MHWP, Patient, user_from_dict
 from app.services.base import BaseService
+from app.services.email import EmailService
+from app.utils.errors import (
+    ValidationError,
+    PermissionDenied,
+    NotFound,
+    AlreadyExists,
+    InvalidState,
+)
+
 from app.services.email import EmailService
 from app.utils.errors import NotFound
 
@@ -32,14 +42,14 @@ class BookingService(BaseService):
     def week_slots(self, mhwp_id: int, week_start: date) -> list[Slot]:
         """Return all working-hour slots for the selected week, with their statuses."""
 
-    
         slots = []
         current_datetime = datetime.now()
         appointments = self.repo.find("appointments", mhwp_id=mhwp_id)
 
+        monday = week_start - timedelta(days=week_start.weekday())
 
-        for i in range(7):
-            slot_date = week_start + timedelta(days=i)
+        for i in range(5):
+            slot_date = monday + timedelta(days=i)
             for y in range(9, 17):
                 slot_start = datetime.combine(slot_date, time(hour=y))
 
@@ -71,19 +81,35 @@ class BookingService(BaseService):
     
     def request(self, mhwp_id: int, start: datetime) -> Appointment:
         """P-e. Checks: it is the patient's own MHWP, in the future, within working hours, on the hour, no clash."""
+
+        self._require_active()
+
         if self.user is None or self.user.role != "patient":
-            raise PermissionError("Only patients can request appointments.")
+            raise PermissionDenied("Only patients can request appointments.")
         
         patient_data = self.repo.get("users", self.user.id)
+        if patient_data is None:
+            raise NotFound("Patient record not found.")
         if patient_data["mhwp_id"] != mhwp_id:
-            raise PermissionError('You can only request appointments with your own MHWP.')
+            raise PermissionDenied('You can only request appointments with your own MHWP.')
 
         if start < datetime.now():
-            raise ValueError("You can only request appointments in the future")
+            raise ValidationError("You can only request appointments in the future")
 
-        if start.hour < 9 or start.hour > 16 or start.minute != 0:
-            raise ValueError("Appointments can only be requested during working hours (9am to 5pm).")
+        if (
+            start.hour < 9
+            or start.hour > 16
+            or start.minute != 0
+            or start.second != 0
+            or start.microsecond != 0
+            ):
+            raise ValidationError(
+            "Appointments must start on the hour, between 9 AM and 5 PM."
+        )
 
+        if start.weekday() >= 5:
+            raise ValidationError("Appointments can only be booked Monday to Friday."
+                             )
         self._check_conflict(mhwp_id, start)
 
         appointment = Appointment(
@@ -100,19 +126,22 @@ class BookingService(BaseService):
         
     
     def cancel(self, appointment_id: int, reason: str = "") -> Appointment:
+
+        self._require_active()
+        
         appointment_data = self.repo.get("appointments", appointment_id)
 
         if appointment_data is None:
-            raise ValueError("Appointment not found.")
+            raise NotFound("Appointment not found.")
 
         if self.user is None or self.user.role not in ["patient", "mhwp"]:
-            raise PermissionError("Only patients or MHWPs can cancel appointments.")
+            raise PermissionDenied("Only patients or MHWPs can cancel appointments.")
 
         if appointment_data["mhwp_id"] != self.user.id and appointment_data["patient_id"] != self.user.id:
-            raise PermissionError("You can only cancel appointments belonging to you.")
+            raise PermissionDenied("You can only cancel appointments belonging to you.")
 
         if appointment_data["status"] == "CANCELLED":
-            raise ValueError("This appointment has already been cancelled.")
+            raise InvalidState("This appointment has already been cancelled.")
 
         appointment_data["status"] = "CANCELLED"
         appointment_data["cancelled_by"] = self.user.id
@@ -127,18 +156,22 @@ class BookingService(BaseService):
     
     def confirm(self, appointment_id: int) -> Appointment:
         """M-b. Only REQUESTED can be confirmed. On success: notify_appointment(appt, "confirmed")."""
+        
+        self._require_active()
+        
         appointment_data = self.repo.get("appointments", appointment_id)
+
         if appointment_data is None:
-            raise ValueError("Appointment not found.")
+            raise NotFound("Appointment not found.")
 
         if self.user is None or self.user.role != "mhwp":
-            raise PermissionError("Only mental health workers can confirm appointments")
+            raise PermissionDenied("Only mental health workers can confirm appointments")
 
         if appointment_data["mhwp_id"] != self.user.id:
-            raise PermissionError ("You can only confirm appointments for your own patients.")
+            raise PermissionDenied ("You can only confirm appointments for your own patients.")
         
         if appointment_data["status"] != "REQUESTED":
-            raise ValueError("Only requested appointments can be confirmed.")
+            raise InvalidState("Only requested appointments can be confirmed.")
     
         appointment_data["status"] = "CONFIRMED"
         self.repo.update("appointments", appointment_data)
@@ -148,67 +181,86 @@ class BookingService(BaseService):
         return appointment
 
     
-    def for_patient(self, patient_id: int) -> list[Appointment]: 
-        appointments = self.repo.find("appointments", patient_id=patient_id)
-        result = []
-        for appointment_data in appointments:
-            appointment = Appointment(
-                appointment_id = appointment_data["id"],
-                patient_id=appointment_data["patient_id"],
-                mhwp_id = appointment_data["mhwp_id"],
-                start = appointment_data["start"],
-                end = appointment_data["end"],
-                status = appointment_data["status"],
-                cancelled_by = appointment_data["cancelled_by"],
-                reason = appointment_data["reason"])
-            result.append(appointment)
-        return result
 
 
-    def for_mhwp(self, mhwp_id: int, statuses: Optional[list[str]] = None) -> list[Appointment]:
-        appointments = self.repo.find("appointments", mhwp_id=mhwp_id)
-        result = []
-        for appointment_data in appointments:
-            if statuses is not None and appointment_data["status"] not in statuses:
-                        continue
-            appointment = Appointment(
-                appointment_id = appointment_data["id"],
-                patient_id=appointment_data["patient_id"],
-                mhwp_id = appointment_data["mhwp_id"],
-                start = appointment_data["start"],
-                end = appointment_data["end"],
-                status = appointment_data["status"],
-                cancelled_by = appointment_data["cancelled_by"],
-                reason = appointment_data["reason"])
-            result.append(appointment)
-        return(result)
-    
-    
+
+
+
+    def for_patient(self, patient_id: int) -> list[Appointment]:
+        if self.user is None or (
+            self.user.role != "patient" or self.user.id != patient_id
+        ):
+            raise PermissionDenied("You can only view your own appointments.")
+
+        data = self.repo.find("appointments", patient_id=patient_id)
+        return [Appointment.from_dict(item) for item in data]
+
+
+    def for_mhwp(
+        self,
+        mhwp_id: int,
+        statuses: Optional[list[str]] = None
+    ) -> list[Appointment]:
+
+        if self.user is None or (
+            self.user.role != "mhwp" or self.user.id != mhwp_id
+        ):
+            raise PermissionDenied("You can only view your own appointments.")
+
+        data = self.repo.find("appointments", mhwp_id=mhwp_id)
+
+        if statuses is not None:
+            data = [item for item in data if item["status"] in statuses]
+
+        return [Appointment.from_dict(item) for item in data]
+
+
     def pending_for_mhwp(self, mhwp_id: int) -> list[Appointment]:
         return self.for_mhwp(mhwp_id, statuses=["REQUESTED"])
 
 
+
+
+
+
+
+
+
     def reschedule(self, appointment_id: int, new_start: datetime) -> Appointment:   
         """Cancel the old one + create a new REQUESTED one; one email with both times."""
+        self._require_active()
+       
         appointment_data = self.repo.get("appointments", appointment_id)
 
         if appointment_data is None:
-            raise ValueError("Appointment not found.")
+            raise NotFound("Appointment not found.")
 
         if self.user is None or self.user.role not in ["patient", "mhwp"]:
-            raise PermissionError("Only patients or MHWPs can reschedule appointments.")
+            raise PermissionDenied("Only patients or MHWPs can reschedule appointments.")
 
         if self.user.id != appointment_data["patient_id"] and self.user.id != appointment_data["mhwp_id"]:
-            raise PermissionError("You can only reschedule appointments belonging to you.")
+            raise PermissionDenied("You can only reschedule appointments belonging to you.")
 
         if appointment_data["status"] == "CANCELLED":
-            raise ValueError("Cannot reschedule a cancelled appointment.")
+            raise InvalidState("Cannot reschedule a cancelled appointment.")
 
         if new_start <= datetime.now():
-            raise ValueError("You can only reschedule to a future time.")
+            raise ValidationError("You can only reschedule to a future time.")
         
-        if new_start.hour < 9 or new_start.hour > 16 or new_start.minute != 0:
-            raise ValueError("Appointments must start on the hour, between 9 AM and 5 PM.")
+        if (
+            new_start.hour < 9
+            or new_start.hour > 16
+            or new_start.minute != 0
+            or new_start.second != 0
+            or new_start.microsecond != 0
+        ):
+
+            raise ValidationError(
+                "Appointments must start on the hour, between 9 AM and 5 PM.")
+
+        if new_start.weekday() >= 5: 
+            raise ValidationError("Appointments can only be booked Monday to Friday.")
+
 
         self._check_conflict(appointment_data["mhwp_id"], new_start)
 
@@ -236,40 +288,47 @@ class BookingService(BaseService):
 
         return appointment
 
+    def upcoming(self, within_hours: int = 24) -> list[Appointment]:
+        if within_hours <= 0:
+            raise ValidationError("within_hours must be greater than zero.")
 
-    def upcoming(self, within_hours: int = 24) -> list[Appointment]:            # extension: login reminder
         now = datetime.now()
         end = now + timedelta(hours=within_hours)
-        
-        
+
         if self.user is None:
-            raise PermissionError("You must be logged in.")
-        
+            raise PermissionDenied("You must be logged in.")
+
         if self.user.role == "patient":
-            appointments = self.repo.find("appointments", patient_id=self.user.id)
-            
+            appointments = self.repo.find(
+                "appointments", patient_id=self.user.id
+            )
+
         elif self.user.role == "mhwp":
-            appointments = self.repo.find("appointments", mhwp_id=self.user.id)
+            appointments = self.repo.find(
+                "appointments", mhwp_id=self.user.id
+            )
 
         else:
-            raise PermissionError("Only patients and MHWPs can view upcoming appointments.")
+            raise PermissionDenied(
+                "Only patients and MHWPs can view upcoming appointments."
+            )
 
         result = []
+
         for appointment_data in appointments:
-            appointment_start = datetime.fromisoformat(appointment_data["start"])
-            if now <= appointment_start < end and appointment_data["status"] != "CANCELLED":
-                appointment = Appointment(
-                    appointment_id=appointment_data["id"],
-                    patient_id=appointment_data["patient_id"],
-                    mhwp_id=appointment_data["mhwp_id"],
-                    start=appointment_data["start"],
-                    end=appointment_data["end"],
-                    status=appointment_data["status"],
-                    cancelled_by=appointment_data["cancelled_by"],
-                    reason=appointment_data["reason"]
-                )
-                result.append(appointment)
-        return (result)
+            appointment_start = datetime.fromisoformat(
+                appointment_data["start"]
+            )
+
+            if (
+                now <= appointment_start < end
+                and appointment_data["status"] != "CANCELLED"
+            ):
+                result.append(Appointment.from_dict(appointment_data))
+
+        result.sort(key=lambda appointment: appointment.start)
+
+        return result
 
 
     def _check_conflict(self, mhwp_id: int, start: datetime) -> None:
@@ -281,7 +340,10 @@ class BookingService(BaseService):
             appointment_start = datetime.fromisoformat(appointment["start"])
             appointment_end = datetime.fromisoformat(appointment["end"])
             if (start < appointment_end and new_end > appointment_start and appointment["status"] != "CANCELLED"):
-                raise ValueError("There is already an overlapping appointment.")
+                raise AlreadyExists("There is already an overlapping appointment.")
+
+
+#                 raise ValueError("There is already an overlapping appointment.")
 
     def _notify(
         self, appt: Appointment, event: str, previous_start: str | None = None

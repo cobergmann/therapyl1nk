@@ -51,7 +51,9 @@ class TestMain(unittest.TestCase):
         output = self.run_main(["--reset"], ["yes"])
         self.assertIn("Demo data restored", output)
         self.assertEqual(self.repo.get_user_by_username("admin")["first_name"], "Sam")
-        self.assertEqual(self.repo.get_all("moods"), [])
+        moods = self.repo.get_all("moods")
+        self.assertEqual(len(moods), 7 * 30)
+        self.assertTrue(all(mood.get("date") for mood in moods))
         self.assertEqual(self.repo.get_all("assessments"), [])
         self.assertFalse(os.path.exists(os.path.join(self.folder.name, "assessments.json")))
 
@@ -61,6 +63,21 @@ class TestMain(unittest.TestCase):
             self.run_main(["--reset"], [EOFError()])
         self.assertEqual(self.repo.get_all("users"), before)
 
+    def test_login_lists_accounts_by_role(self):
+        output = self.run_main([], ["q"])
+        self.assertIn("Administrator", output)
+        self.assertIn("admin", output)
+        self.assertIn("Sam Taylor", output)
+        self.assertIn("MHWP (practitioner, not a patient)", output)
+        self.assertIn("mhwp1", output)
+        self.assertIn("Ben Jones", output)
+        self.assertIn("Patient", output)
+        self.assertIn("patient1", output)
+        self.assertIn("Alice Smith", output)
+        self.assertIn("MHWP: Ben Jones", output)
+        self.assertIn("patient8", output)
+        self.assertIn("no MHWP", output)
+        self.assertIn("Bye.", output)
     def test_test_email_reports_smtp_acceptance_without_starting_app(self):
         with (mock.patch.object(main, "EmailService") as email_service,
               mock.patch.object(main, "run") as run):

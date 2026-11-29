@@ -8,11 +8,23 @@ from app.utils.errors import AlreadyExists, NotFound, PermissionDenied, Validati
 from tests.base import RepoTestCase
 
 
+
 class PatientServiceTestCase(RepoTestCase):
     def setUp(self):
         super().setUp()
+
         self.session = self.login("patient1")
-        self.patient_service = PatientService(self.repo, self.session)
+
+        # Remove pre-seeded mood history for this test patient
+        # to keep patient service tests isolated.
+        for mood in self.repo.find(
+            "moods", patient_id=self.session.user.id
+        ):
+            self.repo.delete("moods", mood["id"])
+
+        self.patient_service = PatientService(
+            self.repo, self.session
+        )
 
 
 class TestPatientServiceInit(PatientServiceTestCase):

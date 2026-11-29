@@ -1,4 +1,10 @@
+"""Admin menu. P2 owns allocate, edit, disable and delete. P5 owns the summary."""
+
 from __future__ import annotations
+
+from app.cli import prompts
+from app.services.auth import Session
+from app.utils import errors
 from typing import TYPE_CHECKING
 
 from app.cli.prompts import (
@@ -23,14 +29,17 @@ if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
 
 
+
 def run(s: Services) -> None:
     action_menu = {
         1: ("Allocate a patient to an MHWP", allocate_action),
         2: ("Edit a user", edit_user_action),
         3: ("Disable / enable a user", set_disabled_action),
         4: ("Delete a user", delete_action),
+        5: ("Summary", action_summary),
         0: ("Log out", None),
     }
+
 
     while True:
         print_menu(
@@ -160,3 +169,39 @@ def delete_action(s: Services):
         return
     s.admin.delete_user(selected.id)
     ok(f"{selected.full_name()} has been deleted.")
+    
+    
+
+def action_summary(s: Services) -> None:
+    """A-e. Print this week's patient, MHWP and booking summary."""
+    analytics = getattr(s, "analytics", None)
+
+    if analytics is None:
+        info("coming soon")
+        return
+
+    _print_summary(analytics.admin_summary())
+
+
+def _print_summary(summary: dict) -> None:
+    """Print A-e in the layout from the interface preview."""
+    week = summary["week_start"].strftime("%a %d %b %Y")
+
+    print(f"SUMMARY  (week of {week})")
+
+    print(
+        f" Patients: {summary['patients']}  "
+        f"MHWPs: {summary['mhwps']}  "
+        f"Unallocated: {summary['unallocated']}  "
+        f"Disabled users: {summary['disabled']}"
+    )
+
+    print(f" {'MHWP':<18} {'Patients':<10} Confirmed this week")
+
+    for row in summary["per_mhwp"]:
+        print(
+            f" {row['name']:<18} "
+            f"{row['patients']:<10} "
+            f"{row['confirmed_this_week']}"
+        )
+

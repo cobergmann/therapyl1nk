@@ -13,6 +13,7 @@ import main
 from app.cli.admin_menu import run as run_admin_menu
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.cli.mhwp_menu import run
+from app.cli import app as cli_app
 from app.models.mood import MoodEntry
 from app.services.analytics import (
     AnalyticsService,
@@ -191,13 +192,20 @@ class TestMhwpMenu(RepoTestCase):
         text = self._run(["nope", "0"])
         self.assertIn("whole number", text)
 
+
     def test_admin_summary_is_on_the_admin_menu(self):
         session = self.login("admin")
-        service = AnalyticsService(self.repo, session)
+        service = cli_app.build_services(self.repo, session)
         output = io.StringIO()
-        with mock.patch("builtins.input", side_effect=["5", "1", "0"]), redirect_stdout(output):
-            run_admin_menu(session, type("Services", (), {"analytics": service})())
+
+        with (
+            mock.patch("builtins.input", side_effect=["5", "0"]),
+            redirect_stdout(output),
+        ):
+            run_admin_menu(service)
+
         text = output.getvalue()
+
         self.assertIn("SUMMARY", text)
         self.assertIn("Patients: 8", text)
         self.assertIn("Unallocated: 1", text)
@@ -210,7 +218,7 @@ class TestMhwpMenu(RepoTestCase):
         mhwp_output = io.StringIO()
         patient_output = io.StringIO()
         with mock.patch("builtins.input", side_effect=["0"]), redirect_stdout(mhwp_output):
-            main.show_menus(mhwp, self.repo)
+            cli_app.show_menus(mhwp, self.repo)
         with redirect_stdout(patient_output):
             main.show_menus(patient, self.repo)
         self.assertIn("MHWP MENU", mhwp_output.getvalue())

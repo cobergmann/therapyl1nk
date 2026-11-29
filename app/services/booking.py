@@ -1,17 +1,24 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime, date, time, timedelta
+from pathlib import Path
 from typing import Optional
-from app.models import appointment
+
 from app.models.appointment import Appointment
+from app.models.user import MHWP, Patient, user_from_dict
 from app.services.base import BaseService
-from app.utils.errors import(
+from app.services.email import EmailService
+from app.utils.errors import (
     ValidationError,
     PermissionDenied,
     NotFound,
     AlreadyExists,
     InvalidState,
 )
+
+from app.services.email import EmailService
+from app.utils.errors import NotFound
 
 
 @dataclass
@@ -22,6 +29,16 @@ class Slot:
     mine: bool = False               # the current user's own appointment
 
 class BookingService(BaseService):
+    def __init__(
+        self, repo, session, email_service: EmailService | None = None
+    ) -> None:
+        super().__init__(repo, session)
+        project_dir = Path(repo.data_folder).resolve().parent
+        self.email_service = email_service or EmailService(
+            repo, project_dir / "config.json", project_dir / "outbox"
+        )
+        self.last_notification_statuses: list[str] = []
+
     def week_slots(self, mhwp_id: int, week_start: date) -> list[Slot]:
         """Return all working-hour slots for the selected week, with their statuses."""
 
@@ -132,9 +149,9 @@ class BookingService(BaseService):
 
         self.repo.update("appointments", appointment_data)
 
-        # TODO: Integrate EmailService.notify_appointment() after cancellation.
-        
-        return Appointment.from_dict(appointment_data)
+        appointment = Appointment.from_dict(appointment_data)
+        self._notify(appointment, "cancelled")
+        return appointment
         
     
     def confirm(self, appointment_id: int) -> Appointment:
@@ -159,10 +176,9 @@ class BookingService(BaseService):
         appointment_data["status"] = "CONFIRMED"
         self.repo.update("appointments", appointment_data)
 
-        # TODO: Integrate EmailService.notify_appointment() to notify
-        # # both the patient and MHWP after successful confirmation.
-
-        return Appointment.from_dict(appointment_data)
+        appointment = Appointment.from_dict(appointment_data)
+        self._notify(appointment, "confirmed")
+        return appointment
 
     
 
@@ -259,13 +275,16 @@ class BookingService(BaseService):
         
         appointment.id = new_id
 
+        previous_start = appointment_data["start"]
         appointment_data["status"] = "CANCELLED"
         appointment_data["cancelled_by"] = self.user.id
         appointment_data["reason"] = "Rescheduled"
 
         self.repo.update("appointments", appointment_data)
 
-        # TODO: Send rescheduling notification with both appointment times.
+        self._notify(
+            appointment, "rescheduled", previous_start=previous_start
+        )
 
         return appointment
 
@@ -324,3 +343,86 @@ class BookingService(BaseService):
                 raise AlreadyExists("There is already an overlapping appointment.")
 
 
+#                 raise ValueError("There is already an overlapping appointment.")
+
+    def _notify(
+        self, appt: Appointment, event: str, previous_start: str | None = None
+    ) -> None:
+        patient_data = self.repo.get("users", appt.patient_id)
+        mhwp_data = self.repo.get("users", appt.mhwp_id)
+        if (
+            patient_data is None
+            or patient_data.get("role") != "patient"
+            or mhwp_data is None
+            or mhwp_data.get("role") != "mhwp"
+        ):
+            raise NotFound("Could not find both appointment email recipients.")
+
+        patient = user_from_dict(patient_data)
+        mhwp = user_from_dict(mhwp_data)
+        if not isinstance(patient, Patient) or not isinstance(mhwp, MHWP):
+            raise NotFound("Could not find both appointment email recipients.")
+        self.last_notification_statuses = self.email_service.notify_appointment(
+            appt, event, patient, mhwp, previous_start=previous_start
+        )
+
+
+
+# ============================================================
+# TODO — BOOKINGSERVICE: FINAL TESTING AND INTEGRATION
+# ============================================================
+#
+# IMPLEMENTATION:
+# [x] week_slots()
+# [x] for_patient()
+# [x] for_mhwp()
+# [x] pending_for_mhwp()
+# [x] _check_conflict()
+# [x] confirm()
+# [x] cancel()
+# [x] request()
+# [x] reschedule()
+# [x] upcoming()
+#
+# REMAINING WORK:
+#
+# [ ] 1. Comprehensive automated tests
+#     - Convert manual tests into pytest tests with assertions.
+#     - Test invalid dates, times, permissions, and statuses.
+#     - Test overlap boundaries and cancelled appointments.
+#     - Use isolated temporary repositories for tests.
+#
+# [ ] 2. Email notification integration
+#     - Implement or connect EmailService.
+#     - Confirm: notify patient and MHWP.
+#     - Cancel: notify patient and MHWP.
+#     - Reschedule: one notification containing old/new times.
+#     - Ensure email failures don't corrupt booking data.
+#
+# [ ] 3. Custom exceptions
+#     - Review app/utils/errors.py.
+#     - Use InvalidState for invalid status transitions.
+#     - Align exception behavior with project requirements.
+#
+# [ ] 4. Booking validation and security
+#     - Handle missing patient records in request().
+#     - Check valid MHWP assignments.
+#     - Enforce working days if required by specification.
+#     - Reject nonzero seconds/microseconds in slot times.
+#     - Validate negative/zero within_hours in upcoming().
+#     - Verify role-specific ownership permissions.
+#     - Sort upcoming appointments chronologically.
+#
+# [ ] 5. Rescheduling reliability
+#     - Ensure original booking remains safe if creation fails.
+#     - Ensure no duplicate active appointments after failure.
+#     - Consider an atomic repository operation.
+#
+# [ ] 6. Integration testing
+#     - Check compatibility with main.py and login sessions.
+#     - Connect BookingService to patient/MHWP interfaces.
+#     - Test complete request -> confirm -> reschedule flow.
+#     - Test cancellation and persistence after restart.
+#     - Verify behavior against the assignment specification.
+#
+# ============================================================

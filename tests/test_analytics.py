@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-import main
+
 from app.cli.admin_menu import run as run_admin_menu
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.cli.mhwp_menu import run
@@ -212,14 +212,31 @@ class TestMhwpMenu(RepoTestCase):
         self.assertIn("Ben Jones", text)
         self.assertEqual(text.count("coming soon"), 1)
 
+
     def test_show_menus_opens_the_mhwp_menu_only(self):
         mhwp = self.login("mhwp1")
         patient = self.login("patient1")
+
         mhwp_output = io.StringIO()
         patient_output = io.StringIO()
-        with mock.patch("builtins.input", side_effect=["0"]), redirect_stdout(mhwp_output):
+
+        with (
+            mock.patch("builtins.input", side_effect=["0"]),
+            redirect_stdout(mhwp_output),
+        ):
             cli_app.show_menus(mhwp, self.repo)
+
         with redirect_stdout(patient_output):
-            main.show_menus(patient, self.repo)
+            cli_app.show_menus(patient, self.repo)
+
         self.assertIn("MHWP MENU", mhwp_output.getvalue())
-        self.assertIn("not written yet", patient_output.getvalue())
+
+        self.assertIn(
+            "No menu for this role yet.",
+            patient_output.getvalue(),
+        )
+
+        self.assertNotIn(
+            "MHWP MENU",
+            patient_output.getvalue(),
+        )

@@ -210,7 +210,7 @@ class TestMhwpMenu(RepoTestCase):
         self.assertIn("Patients: 8", text)
         self.assertIn("Unallocated: 1", text)
         self.assertIn("Ben Jones", text)
-        self.assertEqual(text.count("coming soon"), 1)
+        self.assertNotIn("coming soon", text)
 
 
     def test_show_menus_opens_the_mhwp_menu_only(self):

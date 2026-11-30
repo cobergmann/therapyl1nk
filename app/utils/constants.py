@@ -56,3 +56,14 @@ SAFETY_PLAN_STEPS = (
     "What is the one thing that is most important to you and worth living for?")
 
 )
+
+SAFETY_ITEM_MAX_LEN = 200  # max characters in one item (one line) of a safety plan step
+
+CRISIS_TEXT = (
+    "If you are in crisis or are worried about your safety, please reach out to someone immediately. You can also contact one of the following services for support:\n"
+    "If there is an immediate risk to life or serious danger, call 999 or go to A&E.\n"
+    "NHS 111 - select the mental health option: 24/7 advice and access to local crisis services.\n"
+    "Samaritans: call 116 123 - if you're having a difficult time, it's free and 24/7.\n"
+    "Shout: text SHOUT to 85258 - free, 24/7 support for people in crisis.\n"
+    "National Suicide Prevention Helpline - 0800 587 0800 or 0800 689 0880: Open from 6pm until midnight."
+)

@@ -215,6 +215,7 @@ session. The menu currently offers:
 | My profile | Shows the patient's contact details and assigned MHWP, if any. The patient can edit their first name, last name, email and emergency contact email; blank fields keep their current values. |
 | My mood | Lets the patient log today's mood (levels 1-6, with an optional comment) or view mood history for the last 30 days. If today's mood is already logged, the menu asks before overwriting it. |
 | Journal | Lets the patient write a multi-line entry or read saved entries, newest first. An empty composition cancels without saving. |
+| Questionnaires | Lets the patient complete PHQ-9 or GAD-7, see the total and score band, or review their assessment history. |
 
 `0` or `q` returns from the current menu/action; from the patient menu this logs
 the patient out and returns to the login prompt. `Back` from an action returns
@@ -246,10 +247,15 @@ and moods to tags, ranks by tag overlap, and returns the top three resources.
 ## Questionnaires
 
 `load_questionnaires() -> QuestionnaireSet` loads the questionnaire
-definitions. `score(kind, answers) -> tuple[int, str]` returns a total and
+definitions from `resources/questionnaires.json` and validates question counts,
+answer choices, and complete score-band coverage. `score(kind, answers) ->
+tuple[int, str]` validates and sums zero-based answers and returns a total and
 score band. `AssessmentService.take(kind, answers) -> Assessment` saves a
-patient's assessment, and `history(patient_id, kind=None) -> list[Assessment]`
-returns assessment history.
+patient's assessment. `history(patient_id, kind=None) -> list[Assessment]`
+returns newest-first history; patients can only access their own history, and
+MHWPs can access only their assigned patients' history. The patient CLI displays
+the configured informational disclaimer and lets a patient complete either
+questionnaire or review past results. The MHWP record includes the same history.
 
 ## Authentication
 
@@ -280,7 +286,8 @@ being looked up; the message is printed and the prompt repeats.
 `build_services(repo, session)` constructs only the services that user's role
 allows: `admin` receives `AdminService`, `mhwp` receives `MHWPService`,
 `admin` and `mhwp` receive `AnalyticsService`, and `patient` receives
-`PatientService`. Each service constructor enforces its role permission.
+`PatientService` and `AssessmentService`. Each service constructor enforces its
+role permission.
 `ROLE_MENUS` maps `admin`, `mhwp` and
 `patient` to their corresponding CLI menus; a role with no entry is told its
 menu is not available yet.

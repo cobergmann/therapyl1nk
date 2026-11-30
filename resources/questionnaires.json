@@ -11,15 +11,15 @@
       "Nearly every day"
     ],
     "questions": [
-      "Interest or enjoyment",
-      "Mood",
-      "Sleep",
-      "Energy",
-      "Appetite",
-      "Self-worth",
-      "Concentration",
-      "Movement or speech changes",
-      "Thoughts of death or self-harm"
+      "How often have you had little interest or pleasure in doing things?",
+      "How often have you felt down, depressed, or hopeless?",
+      "How often have you had trouble falling asleep, staying asleep, or sleeping too much?",
+      "How often have you felt tired or had little energy?",
+      "How often have you had a poor appetite or eaten too much?",
+      "How often have you felt bad about yourself, felt like a failure, or felt that you had let yourself or your family down?",
+      "How often have you had trouble concentrating on things, such as reading or watching television?",
+      "How often have you moved or spoken so slowly that other people could notice, or felt so restless or fidgety that you moved around more than usual?",
+      "How often have you thought you would be better off dead or thought about hurting yourself in some way?"
     ],
     "bands": [
       {"min": 0, "max": 4, "label": "minimal"},
@@ -41,13 +41,13 @@
       "Nearly every day"
     ],
     "questions": [
-      "Nervousness",
-      "Controlling worry",
-      "Worry across different areas",
-      "Relaxation",
-      "Restlessness",
-      "Irritability",
-      "Fear of something bad happening"
+      "How often have you felt nervous, anxious, or on edge?",
+      "How often have you been unable to stop or control your worrying?",
+      "How often have you worried too much about different things?",
+      "How often have you found it difficult to relax?",
+      "How often have you felt so restless that it was hard to sit still?",
+      "How often have you become easily annoyed or irritable?",
+      "How often have you felt afraid, as though something awful might happen?"
     ],
     "bands": [
       {"min": 0, "max": 4, "label": "minimal"},

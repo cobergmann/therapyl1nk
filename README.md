@@ -79,11 +79,20 @@ menus still need to be connected to the booking service.
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood and journal features. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal and questionnaire features. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
 
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
+
+## PHQ-9 and GAD-7 questionnaires
+
+Patients can complete the PHQ-9 and GAD-7 questionnaires from the patient
+menu, receive a summed score and severity band, and review their past results.
+The assigned MHWP can view a patient's questionnaire history in that patient's
+record. Questionnaire definitions and scoring bands are stored in
+`resources/questionnaires.json`. Results are informational and are not a
+diagnosis.
 
 ## Reset demo data
 
@@ -269,6 +278,7 @@ therapyl1nk/
 │   │   └── resources.py
 │   ├── cli/         # application loop, shared prompts and role menus
 │   │   ├── admin_menu.py
+│   │   ├── assessment_menu.py
 │   │   ├── app.py
 │   │   ├── calendar_view.py
 │   │   ├── charts.py

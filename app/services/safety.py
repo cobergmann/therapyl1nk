@@ -1,5 +1,7 @@
 from app.services.base import BaseService
 from app.models.safety_plan import SafetyPlan
+from app.utils.constants import SAFETY_PLAN_STEPS
+from app.utils.errors import ValidationError
 
 class SafetyService(BaseService):
     """Only patients can access/edit their own safety plans."""
@@ -18,6 +20,12 @@ class SafetyService(BaseService):
     def save_plan(self, steps):
         """Save the safety plan for the current patient."""
         self._require_active()
+        keys = []
+        for step in SAFETY_PLAN_STEPS:
+            keys.append(step[0])
+        for key in steps:
+            if key not in keys:
+                raise ValidationError(f"Invalid safety plan step: {key}")
         plan = self.get_plan()
         if plan is None:
             plan = SafetyPlan(self.user.id, steps)

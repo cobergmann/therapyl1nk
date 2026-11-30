@@ -191,8 +191,6 @@ MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
 `crisis_check` is not implemented yet; its future behavior is not part of the
 current service contract.
 
-<<<<<<< Updated upstream
-=======
 ## Patient CLI
 
 `app/cli/patient_menu.py` implements the menu opened for a patient after login.
@@ -282,7 +280,6 @@ mood, 7-day average, current low streak and next appointment, then
 | `text_bar_chart(moods, days=14)` | `str`. One line per day in the last `days` calendar days, ending on the latest entry: date, a `#` bar of length `level * 2`, and the level name. No entries returns `"No mood entries."` |
 | `write_html_chart(patient, moods, out_dir)` | `Path` of `{username}_mood.html` written under `out_dir`. The page is an inline SVG using the colours in `MOOD_LEVELS`, and it says the chart is for information only, not a diagnosis. The folder is created if needed. |
 
->>>>>>> Stashed changes
 ## Resource service
 
 `ResourceService` in `app/services/resources.py` is a read-only service that
@@ -338,28 +335,22 @@ being looked up; the message is printed and the prompt repeats.
 
 `Services` bundles the services a menu may use, one attribute per role, holding
 `None` for a role the logged-in user does not have.
-<<<<<<< Updated upstream
-`build_services(repo, session)` constructs only the services that user's role
+`build_services(repo, session)` constructs the services that user's role
 allows, so the `PermissionDenied` check in each service's constructor is crossed
-once, at login, instead of on every action. `ROLE_MENUS` maps a role name to
+once, at login, instead of on every action. `admin` receives `AdminService`,
+`mhwp` receives `MHWPService`, and `patient` receives `PatientService`. Every
+role also receives `AnalyticsService`, so the patient Mood trend can use the
+same calculations as the MHWP dashboard and the administrator Summary.
+`AnalyticsService` does not check the role. `ROLE_MENUS` maps a role name to
 that role's menu function; a role with no entry is told that its menu is not
 available yet.
-=======
-`build_services(repo, session)` constructs the services that user's role
-allows: `admin` receives `AdminService`, `mhwp` receives `MHWPService`, and
-`patient` receives `PatientService`. Every role also receives
-`AnalyticsService`, so the patient Mood trend can use the same calculations as
-the MHWP dashboard and the administrator Summary. Each role-specific service
-constructor enforces its role permission. `AnalyticsService` does not.
-`ROLE_MENUS` maps `admin`, `mhwp` and
-`patient` to their corresponding CLI menus; a role with no entry is told its
-menu is not available yet.
->>>>>>> Stashed changes
 
-Every role menu exposes `run(s: Services)` and takes no other argument. A menu
-that needs the logged-in user reads it from the service it already holds, such
-as `s.admin.user`, because `BaseService` stores the session. Menus therefore
-never repeat a permission check that `build_services` has already made.
+The dispatcher calls the chosen menu with the session and the `Services`
+bundle. The admin and patient menus expose `run(s: Services)`. The MHWP menu
+exposes `run(session, s)`. A menu that needs the logged-in user can read it
+from the service it already holds, such as `s.admin.user`, because
+`BaseService` stores the session. Menus therefore never repeat a permission
+check that `build_services` has already made.
 
 ## Validation
 

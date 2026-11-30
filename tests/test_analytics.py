@@ -249,7 +249,7 @@ class TestMhwpMenu(RepoTestCase):
         self.assertNotIn("coming soon", text)
 
 
-    def test_show_menus_opens_the_mhwp_menu_only(self):
+    def test_show_menus_opens_the_menu_for_the_logged_in_role(self):
         mhwp = self.login("mhwp1")
         patient = self.login("patient1")
 
@@ -262,17 +262,12 @@ class TestMhwpMenu(RepoTestCase):
         ):
             cli_app.show_menus(mhwp, self.repo)
 
-        with redirect_stdout(patient_output):
+        with (
+            mock.patch("builtins.input", side_effect=["0"]),
+            redirect_stdout(patient_output),
+        ):
             cli_app.show_menus(patient, self.repo)
 
         self.assertIn("MHWP MENU", mhwp_output.getvalue())
-
-        self.assertIn(
-            "No menu for this role yet.",
-            patient_output.getvalue(),
-        )
-
-        self.assertNotIn(
-            "MHWP MENU",
-            patient_output.getvalue(),
-        )
+        self.assertIn("PATIENT MENU", patient_output.getvalue())
+        self.assertNotIn("MHWP MENU", patient_output.getvalue())

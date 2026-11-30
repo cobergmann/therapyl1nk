@@ -1,5 +1,3 @@
-<<<<<<< Updated upstream
-=======
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
@@ -247,4 +245,3 @@ def read_journals_action(s: Services) -> None:
         print()
     print(f"({len(entries)} {'entry' if len(entries) == 1 else 'entries'})")
     pause()
->>>>>>> Stashed changes

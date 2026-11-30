@@ -8,11 +8,7 @@ from pathlib import Path
 
 from app.cli import prompts
 from app.cli.charts import text_bar_chart, write_html_chart
-<<<<<<< Updated upstream
-=======
-from app.cli import records_menu
 from app.services.analytics import format_trend_summary
->>>>>>> Stashed changes
 from app.services.auth import Session
 from app.utils import errors
 from app.utils.constants import DATETIME_FMT, MOOD_LEVELS

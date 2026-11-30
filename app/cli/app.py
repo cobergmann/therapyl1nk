@@ -1,8 +1,10 @@
 
 from __future__ import annotations
 
-from app.cli import admin_menu, mhwp_menu
+from app.cli import admin_menu, mhwp_menu, patient_menu
 from app.services.analytics import AnalyticsService
+from app.services.mhwp import MHWPService
+from app.services.patient import PatientService
 from app.storage.repository import Repository
 
 from app.cli.prompts import (
@@ -135,6 +137,8 @@ class Services:
     def __init__(self):
         self.admin = None
         self.analytics = None
+        self.patient = None
+        self.mhwp = None
 
 
 def build_services(
@@ -147,10 +151,6 @@ def build_services(
     if session.user.role == "admin":
         service.admin = AdminService(repo, session)
 
-<<<<<<< Updated upstream
-    if session.user.role in ("admin", "mhwp"):
-        service.analytics = AnalyticsService(repo, session)
-=======
     if session.user.role == "patient":
         service.patient = PatientService(repo, session)
 
@@ -158,7 +158,6 @@ def build_services(
         service.mhwp = MHWPService(repo, session)
 
     service.analytics = AnalyticsService(repo, session)
->>>>>>> Stashed changes
 
     return service
 
@@ -281,7 +280,5 @@ def show_login_accounts(repo: Repository) -> None:
 ROLE_MENUS = {
     "admin": lambda session, s: admin_menu.run(s),
     "mhwp": lambda session, s: mhwp_menu.run(session, s),
-
-    # TODO import once patient_menu has a run function
-    # "patient": ...
+    "patient": lambda session, s: patient_menu.run(s),
 }

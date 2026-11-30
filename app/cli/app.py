@@ -147,8 +147,18 @@ def build_services(
     if session.user.role == "admin":
         service.admin = AdminService(repo, session)
 
+<<<<<<< Updated upstream
     if session.user.role in ("admin", "mhwp"):
         service.analytics = AnalyticsService(repo, session)
+=======
+    if session.user.role == "patient":
+        service.patient = PatientService(repo, session)
+
+    if session.user.role == "mhwp":
+        service.mhwp = MHWPService(repo, session)
+
+    service.analytics = AnalyticsService(repo, session)
+>>>>>>> Stashed changes
 
     return service
 

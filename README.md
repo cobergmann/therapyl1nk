@@ -5,7 +5,7 @@ A mental health management system for Group 1's coursework in COMP0066.
 ## Requirements
 
 - Python 3.10 or newer (the type hints use the `X | None` syntax)
-- NumPy and Pandas for the planned statistics and analytics features
+- NumPy and Pandas, used for the mood averages, weekly means and trend
 
 ## Virtual environment (optional)
 
@@ -51,6 +51,8 @@ Use `python3` if that is the Python command on your machine. The first run creat
 
 All passwords are empty: press Enter at the password prompt. Type `r` at the username prompt to register a new patient or MHWP account, `q` to quit, or press `Ctrl+C` to exit.
 
+Allocated demo patients `patient1` to `patient7` start with 30 days of mood entries. `patient8` has none. Alice Smith (`patient1`) ends on three low-mood days, so Ben Jones (`mhwp1`) sees a low-mood alert at login.
+
 ## Appointment email setup
 
 The booking service sends email notifications to both the patient and MHWP when
@@ -72,8 +74,11 @@ be reached, it writes `.eml` files to `outbox/` and records the delivery status
 in `data/email_log.json`. Incomplete or invalid settings are reported rather
 than silently treated as a successful send. An outbox file is saved, not
 delivered; open it and send it manually if needed. The outbox and email log may
-contain recipients' email addresses and are excluded from Git. Patient and MHWP
-menus still need to be connected to the booking service.
+contain recipients' email addresses and are excluded from Git. The same
+delivery path is used for a low-mood alert: after a patient logs level 2 or
+below for three days in a row, the MHWP is emailed once for that patient and
+latest mood date. A later login on the same day does not send it again. Patient
+and MHWP menus still need to be connected to the booking service.
 
 ## Current functionality
 
@@ -85,13 +90,15 @@ New patients and MHWPs can register from the login prompt. They get the next fre
 
 The MHWP patient record management service has been implemented in `app/services/mhwp.py`. It allows practitioners to retrieve their allocated patients, update conditions using a predefined list, append dated and attributed clinical notes, and retrieve patient records containing conditions, notes, recent mood entries and assessment history. Access controls ensure practitioners can only access their allocated patients, while disabled accounts cannot modify records.
 
+The administrator's Summary lists the number of patients and MHWPs, unallocated patients, disabled users, and confirmed bookings for each MHWP in the current week (Monday to Sunday). The MHWP dashboard lists that practitioner's patients with the latest mood, 7-day average, current low-mood streak and next appointment. Under that table, and from the patient's My mood menu (Mood trend), both see the 7-day average, the 30-day average, the longest low-mood streak, and whether the recent trend is up, down or flat. Choosing a patient on the dashboard also prints a 14-day text chart and writes an HTML chart under `data/exports/`. Every one of these screens says the figures are for information only, not a diagnosis.
+
 ## Reset demo data
 
 ```bash
 python main.py --reset
 ```
 
-This asks for confirmation before deleting saved data and restoring the demo users. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears all collections, including assessments.
+This asks for confirmation before deleting saved data and restoring the demo users and their mood history. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears all collections, including assessments.
 
 ## Tests
 
@@ -139,9 +146,9 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/services/base.py`](app/services/base.py), [`app/services/auth.py`](app/services/auth.py).</sub>
 
-- [ ] **e.** Display a summary of all related details, including, patients, MHWPs, their allocations. Number of confirmed bookings per MHWP for the current week, etc.
+- [x] **e.** Display a summary of all related details, including, patients, MHWPs, their allocations. Number of confirmed bookings per MHWP for the current week, etc.
 
-  <sub>**Plan:** Number of patients and MHWPs, allocation table, confirmed bookings per MHWP this week (Monday to Sunday), unallocated and disabled users</sub>
+  <sub>**Plan:** Administrator menu, Summary. Counts of patients, MHWPs, unallocated patients and disabled users, then one row per MHWP with their patient count and confirmed bookings for the current week (Monday to Sunday). Requested, cancelled and next-week appointments are not counted.</sub>
 
   <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 
@@ -155,9 +162,9 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [ ] **b.** Describe their mood of the day using a colour code and add comments. Refer to Figure 1.
 
-  <sub>**Plan:** Level 1–6, comment optional; one entry per day, asks before overwriting; shows colour name and number</sub>
+  <sub>**Plan:** Level 1–6, comment optional; one entry per day, asks before overwriting; shows colour name and number. Mood trend shows the 7-day and 30-day averages, the longest low-mood streak, and whether the trend is up, down or flat, and says this is for information only, not a diagnosis.</sub>
 
-  <sub>**Code:** [`app/models/mood.py`](app/models/mood.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+  <sub>**Code:** [`app/models/mood.py`](app/models/mood.py), [`app/services/patient.py`](app/services/patient.py), [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
 - [ ] **c.** Enter their journaling text. Each entry should be saved with latest date/time.
 
@@ -209,11 +216,11 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/utils/constants.py`](app/utils/constants.py), [`app/utils/validators.py`](app/utils/validators.py), [`app/services/mhwp.py`](app/services/mhwp.py).</sub>
 
-- [ ] **e.** Display on a dashboard a summary of all his/her patients’ data and a chart per patient with their mood tracking information.
+- [x] **e.** Display on a dashboard a summary of all his/her patients’ data and a chart per patient with their mood tracking information.
 
-  <sub>**Plan:** Summary table of all patients (latest mood, weekly average, next appointment); pick a patient to see the terminal chart and the HTML chart</sub>
+  <sub>**Plan:** MHWP menu, Dashboard. One row per allocated patient: latest mood, 7-day average, current low-mood streak and next appointment. The mood trend under the table gives the 7-day average, the 30-day average, the longest low-mood streak and the trend (up, down or flat). Choosing a patient prints a 14-day text chart and saves an HTML chart in `data/exports/`. After three days in a row at level 2 or below, the MHWP sees an alert at login and is emailed. The alert, the trend and the chart say this is for information only, not a diagnosis. The thresholds live in `app/utils/constants.py`.</sub>
 
-  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/charts.py`](app/cli/charts.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
+  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/charts.py`](app/cli/charts.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py), [`app/storage/seed.py`](app/storage/seed.py), [`app/utils/constants.py`](app/utils/constants.py).</sub>
 
 ### Demo accounts (Note 1)
 

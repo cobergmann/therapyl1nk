@@ -13,10 +13,13 @@ from unittest import mock
 from app.cli.admin_menu import run as run_admin_menu
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.cli.mhwp_menu import run
+from app.cli.patient_menu import run as run_patient_menu
 from app.cli import app as cli_app
 from app.models.mood import MoodEntry
 from app.services.analytics import (
     AnalyticsService,
+    format_trend_summary,
+    longest_low_streak,
     low_streak,
     mood_frame,
     rolling_mean,
@@ -50,6 +53,13 @@ class TestMoodStatistics(unittest.TestCase):
         ]
         self.assertEqual(low_streak(mood_frame(moods)), 2)
 
+    def test_longest_low_streak_keeps_the_earlier_run(self):
+        levels = [2, 2, 2, 2, 5, 2, 2]
+        moods = [MoodEntry(1, f"2026-11-{9 + index:02d}", level) for index, level in enumerate(levels)]
+        frame = mood_frame(moods)
+        self.assertEqual(low_streak(frame), 2)
+        self.assertEqual(longest_low_streak(frame), 4)
+
     def test_a_flat_series_and_an_empty_series(self):
         moods = [MoodEntry(1, f"2026-11-{9 + index:02d}", 4) for index in range(4)]
         frame = mood_frame(moods)
@@ -75,6 +85,9 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         alice = rows[0]
         self.assertEqual(alice["last_mood"].level, 2)
         self.assertEqual(alice["low_streak"], 3)
+        self.assertEqual(alice["longest_streak"], 3)
+        self.assertIn("longest low-mood streak 3 days", format_trend_summary(alice))
+        self.assertIn("not a diagnosis", format_trend_summary(alice))
         self.assertAlmostEqual(alice["avg7"], 18 / 7)
         self.assertEqual(alice["trend"], "down")
         self.assertIsNone(alice["next_appointment"])
@@ -82,6 +95,11 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertEqual(len(alerts), 1)
         self.assertIn("Alice Smith", alerts[0])
         self.assertIn("not a diagnosis", alerts[0])
+        notes = service.email_alerts(session.user.id)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("outbox", notes[0])
+        self.assertEqual(len(self.repo.get_all("email_log")), 1)
+        self.assertEqual(service.email_alerts(session.user.id), [])
 
     def test_admin_summary_counts_the_demo_users(self):
         service = AnalyticsService(self.repo, self.login("admin"))
@@ -179,6 +197,8 @@ class TestMhwpMenu(RepoTestCase):
         self.assertIn("Bad (2)", text)
         self.assertIn("3 days", text)
         self.assertIn("trend: down", text)
+        self.assertIn("longest low-mood streak 3 days", text)
+        self.assertIn("saved to the outbox", text)
         self.assertIn("patient1_mood.html", text)
         self.assertIn("not a diagnosis", text)
         self.assertTrue((Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file())
@@ -186,6 +206,22 @@ class TestMhwpMenu(RepoTestCase):
     def test_calendar_requests_and_records_are_still_placeholders(self):
         text = self._run(["1", "2", "3", "0"])
         self.assertEqual(text.count("coming soon"), 3)
+
+    def test_patient_mood_trend_shows_the_same_summary(self):
+        session = self.login("patient1")
+        service = cli_app.build_services(self.repo, session)
+        output = io.StringIO()
+        with (
+            mock.patch("builtins.input", side_effect=["2", "3", "", "0", "0"]),
+            redirect_stdout(output),
+        ):
+            run_patient_menu(service)
+        text = output.getvalue()
+        self.assertIn("7-day average", text)
+        self.assertIn("30-day average", text)
+        self.assertIn("longest low-mood streak 3 days", text)
+        self.assertIn("trend: down", text)
+        self.assertIn("not a diagnosis", text)
 
     def test_q_logs_out_and_a_bad_choice_is_rejected(self):
         self.assertIn("MHWP MENU", self._run(["q"]))

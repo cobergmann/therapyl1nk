@@ -8,6 +8,11 @@ from pathlib import Path
 
 from app.cli import prompts
 from app.cli.charts import text_bar_chart, write_html_chart
+<<<<<<< Updated upstream
+=======
+from app.cli import records_menu
+from app.services.analytics import format_trend_summary
+>>>>>>> Stashed changes
 from app.services.auth import Session
 from app.utils import errors
 from app.utils.constants import DATETIME_FMT, MOOD_LEVELS
@@ -81,14 +86,7 @@ def action_dashboard(session: Session, s: Services) -> None:
     print()
     print(row["name"] + " - mood, last 14 days")
     print(text_bar_chart(moods, 14))
-    if row["avg7"] is None:
-        print("No mood entries yet.")
-    else:
-        print(
-            f"7-day average {row['avg7']:.1f}, "
-            f"30-day average {row['avg30']:.1f}, trend: {row['trend']}"
-        )
-    print("For information only, not a diagnosis.")
+    print(format_trend_summary(row))
     path = write_html_chart(patient, moods, analytics.chart_dir())
     try:
         webbrowser.open(path.resolve().as_uri())
@@ -104,6 +102,8 @@ def _show_alerts(session: Session, s: Services) -> None:
         return
     for message in analytics.alerts(session.user.id):
         prompts.warn(message)
+    for note in analytics.email_alerts(session.user.id):
+        prompts.info(note)
 
 
 def _print_menu() -> None:
@@ -125,7 +125,13 @@ def _print_dashboard(rows: list[dict]) -> None:
             f" {index:<3} {_clip(row['name'], 18):<18} {_mood_label(row['last_mood']):<14} "
             f"{_avg_label(row['avg7']):<11} {_streak_label(row):<12} {_appointment_label(row['next_appointment'])}"
         )
-    print("For information only, not a diagnosis.")
+    print()
+    print("Mood trend")
+    for row in rows:
+        print(" " + row["name"])
+        for line in format_trend_summary(row).splitlines():
+            print("  " + line)
+    print()
 
 
 def _mood_label(mood) -> str:

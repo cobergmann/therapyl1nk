@@ -9,7 +9,7 @@ from app.models.mood import MoodEntry
 from app.models.user import Patient, user_from_dict
 from app.services.base import BaseService
 from app.utils.constants import DATETIME_FMT, LOW_MOOD_THRESHOLD, LOW_STREAK_DAYS
-from app.utils.errors import NotFound
+from app.utils.errors import AppError, NotFound
 
 
 def _pandas():
@@ -52,6 +52,46 @@ def rolling_mean(df, days: int = 7) -> float:
     if window.empty:
         return 0.0
     return float(window["level"].mean())
+
+
+def longest_low_streak(df, threshold: int = LOW_MOOD_THRESHOLD) -> int:
+    """The longest run of consecutive calendar days at or below `threshold`."""
+    if df.empty:
+        return 0
+    best = 0
+    current = 0
+    previous = None
+    for timestamp, row in df.sort_index().iterrows():
+        day = timestamp.date()
+        consecutive = previous is not None and (day - previous).days == 1
+        if row["level"] <= threshold and (previous is None or consecutive):
+            current += 1
+        elif row["level"] <= threshold:
+            current = 1
+        else:
+            current = 0
+        if current > best:
+            best = current
+        previous = day
+    return best
+
+
+def format_trend_summary(summary: dict) -> str:
+    """The 7-day and 30-day averages, the longest low streak, and the trend.
+
+    The last line says this is for information only, not a diagnosis.
+    """
+    if summary.get("last_mood") is None:
+        return "No mood entries yet.\nFor information only, not a diagnosis."
+    longest = summary.get("longest_streak", 0)
+    unit = "day" if longest == 1 else "days"
+    return (
+        f"7-day average {summary['avg7']:.1f}, "
+        f"30-day average {summary['avg30']:.1f}, "
+        f"longest low-mood streak {longest} {unit}, "
+        f"trend: {summary['trend']}\n"
+        "For information only, not a diagnosis."
+    )
 
 
 def low_streak(df, threshold: int = LOW_MOOD_THRESHOLD) -> int:
@@ -110,10 +150,12 @@ class AnalyticsService(BaseService):
     def patient_summary(self, patient_id: int) -> dict:
         """Return one dashboard row for this patient.
 
-        Keys: patient_id, name, last_mood, avg7, avg30, low_streak, trend,
-        next_appointment. last_mood is a MoodEntry or None. avg7 and avg30 are
-        None when the patient has no moods. next_appointment is a saved
-        appointment dictionary, or None.
+        Keys: patient_id, name, last_mood, avg7, avg30, low_streak,
+        longest_streak, trend, next_appointment. last_mood is a MoodEntry or
+        None. avg7 and avg30 are None when the patient has no moods.
+        low_streak counts back from the latest day. longest_streak is the
+        longest run in the history. next_appointment is a saved appointment
+        dictionary, or None.
         """
         record = self.repo.get("users", patient_id)
         name = ""
@@ -128,6 +170,7 @@ class AnalyticsService(BaseService):
             "avg7": None,
             "avg30": None,
             "low_streak": 0,
+            "longest_streak": 0,
             "trend": "flat",
             "next_appointment": self._next_appointment(patient_id),
         }
@@ -138,6 +181,7 @@ class AnalyticsService(BaseService):
         summary["avg7"] = rolling_mean(frame, 7)
         summary["avg30"] = rolling_mean(frame, 30)
         summary["low_streak"] = low_streak(frame)
+        summary["longest_streak"] = longest_low_streak(frame)
         summary["trend"] = trend(frame, 7)
         return summary
 
@@ -196,6 +240,50 @@ class AnalyticsService(BaseService):
                 "For information only, not a diagnosis."
             )
         return messages
+
+    def email_alerts(self, mhwp_id: int) -> list[str]:
+        """Email this MHWP about each current low-mood streak.
+
+        One email is sent for each patient and latest mood date. A later login
+        on the same day does not send that email again. Returns a short note
+        for each email that was sent or saved to the outbox.
+        """
+        from app.services.email import EmailService
+
+        mhwp = self.repo.get("users", mhwp_id)
+        if mhwp is None or type(mhwp.get("email")) != str or mhwp["email"] == "":
+            return []
+        project_dir = Path(self.repo.data_folder).resolve().parent
+        email = EmailService(
+            self.repo,
+            project_dir / "config.json",
+            project_dir / "outbox",
+        )
+        notes = []
+        for row in self.dashboard(mhwp_id):
+            if row["low_streak"] < LOW_STREAK_DAYS or row["last_mood"] is None:
+                continue
+            subject = (
+                f"TherapyLink low-mood alert: {row['name']} ({row['last_mood'].date})"
+            )
+            if self.repo.find("email_log", to=mhwp["email"], subject=subject):
+                continue
+            unit = "day" if row["low_streak"] == 1 else "days"
+            body = (
+                f"{row['name']} has logged a low mood {row['low_streak']} {unit} in a row "
+                f"(level {LOW_MOOD_THRESHOLD} or below).\n"
+                + format_trend_summary(row)
+            )
+            try:
+                status = email.send(mhwp["email"], subject, body)
+            except AppError:
+                notes.append(f"Could not email {mhwp['email']} about {row['name']}.")
+                continue
+            if status == "sent":
+                notes.append(f"Low-mood alert emailed to {mhwp['email']}.")
+            else:
+                notes.append(f"Low-mood alert for {row['name']} saved to the outbox.")
+        return notes
 
     def patient_moods(self, patient_id: int) -> list[MoodEntry]:
         """This patient's moods, oldest first."""

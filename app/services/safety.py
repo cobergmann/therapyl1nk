@@ -14,4 +14,14 @@ class SafetyService(BaseService):
             return None
         else:
             return SafetyPlan.from_dict(plans[0])
-    
+
+    def save_plan(self, steps):
+        """Save the safety plan for the current patient."""
+        plan = self.get_plan()
+        if plan is None:
+            plan = SafetyPlan(self.user.id, steps)
+            plan.id = self.repo.add("safety_plans", plan.to_dict())
+        else:
+            plan.steps = steps
+            self.repo.update("safety_plans", plan.to_dict())
+        return plan

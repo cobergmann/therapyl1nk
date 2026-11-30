@@ -26,11 +26,24 @@ class SafetyService(BaseService):
         for key in steps:
             if key not in keys:
                 raise ValidationError(f"Invalid safety plan step: {key}")
+        cleaned = self._cleaned(steps)
         plan = self.get_plan()
         if plan is None:
-            plan = SafetyPlan(self.user.id, steps)
+            plan = SafetyPlan(self.user.id, cleaned)
             plan.id = self.repo.add("safety_plans", plan.to_dict())
         else:
-            plan.steps = steps
+            plan.steps = cleaned
             self.repo.update("safety_plans", plan.to_dict())
         return plan
+
+    def _cleaned(self, steps):
+        """Remove blank items and extra spaces from each step."""
+        cleaned_steps = {}
+        for key, items in steps.items():
+            cleaned_items = []
+            for item in items:
+                text = item.strip()
+                if len(text) > 0:
+                    cleaned_items.append(text)
+            cleaned_steps[key] = cleaned_items
+        return cleaned_steps

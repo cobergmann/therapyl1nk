@@ -85,7 +85,10 @@ the target is an administrator. For a patient or MHWP, it calls
 
 `MHWPService` in `app/services/mhwp.py` manages patient records for Mental Health and Wellbeing Practitioners (MHWPs).
 
-The service allows practitioners to retrieve their allocated patients, update predefined mental health conditions, add clinical notes and access patient records.
+`MHWPService(repo, session)` raises `PermissionDenied` unless the logged-in user
+has the MHWP role. It allows practitioners to retrieve their allocated
+patients, update predefined mental health conditions, add clinical notes and
+access patient records.
 
 | Method                                   | Return value                                                          |
 | ---------------------------------------- | --------------------------------------------------------------------- |
@@ -96,17 +99,20 @@ The service allows practitioners to retrieve their allocated patients, update pr
 
 ### Access control
 
-All methods require the authenticated user to have the MHWP role. Practitioners can only access patients allocated to them.
+The service constructor enforces the MHWP role. Practitioners can only access
+patients allocated to them.
 
 - `NotFound` is raised when a patient does not exist.
 - `PermissionDenied` is raised when a patient is not allocated to the practitioner.
-- `_require_active()` prevents disabled practitioners from modifying patient records.
+- `_require_active()` prevents disabled practitioners from modifying patient
+  records. They can still view their patients' records.
 
 ### Patient conditions
 
 `set_conditions()` uses `validate_conditions()` to ensure that conditions belong to the predefined list in `app/utils/constants.py`.
 
-Conditions are normalised, duplicates are removed and the updated record is saved through `Repository`.
+Conditions are normalised, duplicates are removed and the updated record is
+saved through `Repository`. An empty list clears the patient's conditions.
 
 ### Clinical notes
 
@@ -130,11 +136,18 @@ Empty notes are rejected. Existing notes are preserved, and changes are saved im
 
 Sensitive authentication information, including password hashes and salts, is excluded from the returned record.
 
-### Implementation status
+### Records menu
 
-The service-layer methods have been implemented. Unit tests currently cover patient retrieval, condition updates and note creation.
+`app/cli/records_menu.py` is opened from the MHWP menu's patient-record action.
+It lists the MHWP's assigned patients, lets the practitioner select a record,
+and displays patient details, conditions, notes, recent moods and questionnaire
+history. Active practitioners can set conditions or add a note. Disabled
+practitioners see the same record information in a read-only menu.
 
-Integration with the command-line records menu is still pending.
+The menu uses the `MHWPService` instance in `Services.mhwp`; the application
+builds this service for MHWP sessions. Unit tests cover patient access,
+condition validation and persistence, note creation, disabled-user behavior
+and the records menu.
 `set_disabled` sets `is_disabled` to the value it is given, so the same call
 disables and re-enables, and the menu decides which. An unknown `user_id`
 raises `NotFound`, and a user whose role is `admin` raises `ValidationError`:
@@ -265,9 +278,10 @@ being looked up; the message is printed and the prompt repeats.
 `Services` bundles the services a menu may use, one attribute per role, holding
 `None` for a role the logged-in user does not have.
 `build_services(repo, session)` constructs only the services that user's role
-allows: `admin` receives `AdminService`, `admin` and `mhwp` receive
-`AnalyticsService`, and `patient` receives `PatientService`. Each service
-constructor enforces its role permission. `ROLE_MENUS` maps `admin`, `mhwp` and
+allows: `admin` receives `AdminService`, `mhwp` receives `MHWPService`,
+`admin` and `mhwp` receive `AnalyticsService`, and `patient` receives
+`PatientService`. Each service constructor enforces its role permission.
+`ROLE_MENUS` maps `admin`, `mhwp` and
 `patient` to their corresponding CLI menus; a role with no entry is told its
 menu is not available yet.
 

@@ -9,11 +9,12 @@ from app.utils.validators import validate_conditions, validate_text
 
 
 class MHWPService(BaseService):
+    def __init__(self, repo, session) -> None:
+        super().__init__(repo, session)
+        self._require_role("mhwp")
 
     def _allocated_patient(self, patient_id: int) -> Patient:
         """Get a patient only if they are allocated to this MHWP."""
-        self._require_role("mhwp")
-
         data = self.repo.get("users", patient_id)
 
         if data is None or data.get("role") != "patient":
@@ -61,10 +62,7 @@ class MHWPService(BaseService):
                 "Conditions must be a list of condition names."
             )
 
-        validated = validate_conditions(conditions)
-
-        # Remove duplicates while keeping the original order.
-        patient.conditions = list(dict.fromkeys(validated))
+        patient.conditions = validate_conditions(conditions) if conditions else []
 
         self.repo.update("users", patient.to_dict())
 
@@ -128,7 +126,7 @@ class MHWPService(BaseService):
             "patient": {
                 "id": patient.id,
                 "username": patient.username,
-                "full_name": patient.full_name,
+                "full_name": patient.full_name(),
                 "email": patient.email,
                 "emergency_email": patient.emergency_email,
                 "mhwp_id": patient.mhwp_id,

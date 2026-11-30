@@ -1,7 +1,8 @@
 from app.services.base import BaseService
 from app.models.safety_plan import SafetyPlan
-from app.utils.constants import SAFETY_PLAN_STEPS
+from app.utils.constants import SAFETY_PLAN_STEPS, SAFETY_ITEM_MAX_LEN
 from app.utils.errors import ValidationError
+from app.utils.validators import validate_text
 
 class SafetyService(BaseService):
     """Only patients can access/edit their own safety plans."""
@@ -42,7 +43,7 @@ class SafetyService(BaseService):
         for key, items in steps.items():
             cleaned_items = []
             for item in items:
-                text = item.strip()
+                text = validate_text(item, max_len=SAFETY_ITEM_MAX_LEN)
                 if len(text) > 0:
                     cleaned_items.append(text)
             cleaned_steps[key] = cleaned_items

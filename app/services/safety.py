@@ -17,6 +17,7 @@ class SafetyService(BaseService):
 
     def save_plan(self, steps):
         """Save the safety plan for the current patient."""
+        self._require_active()
         plan = self.get_plan()
         if plan is None:
             plan = SafetyPlan(self.user.id, steps)

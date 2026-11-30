@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.cli import admin_menu, mhwp_menu, patient_menu
 from app.services.analytics import AnalyticsService
+from app.services.assessment import AssessmentService
 from app.storage.repository import Repository
 
 from app.cli.prompts import (
@@ -139,6 +140,7 @@ class Services:
         self.analytics = None
         self.patient = None
         self.mhwp = None
+        self.assessment = None
 
 
 def build_services(
@@ -153,6 +155,7 @@ def build_services(
 
     if session.user.role == "patient":
         service.patient = PatientService(repo, session)
+        service.assessment = AssessmentService(repo, session)
 
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)
@@ -213,8 +216,6 @@ def show_login_accounts(repo: Repository) -> None:
     users = [
         user for user in users
         if user.get("username") in demo_usernames
-        and isinstance(user.get("email"), str)
-        and user["email"].endswith("@example.com")
     ]
 
     names = {

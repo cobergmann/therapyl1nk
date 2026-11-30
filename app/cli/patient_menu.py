@@ -19,6 +19,7 @@ from app.cli.prompts import (
     show_table,
     warn,
 )
+from app.cli import assessment_menu
 
 from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
@@ -73,7 +74,8 @@ def run(s: Services) -> None:
             1: ("My profile", profile_action),
             2: ("My mood", mood_menu_action),
             3: ("Journal", journal_menu_action),
-            0: ("Log out", None),       # numbers 4-6 are left free for resources, booking, questionnaires
+            4: ("Questionnaires", questionnaire_menu_action),
+            0: ("Log out", None),
         },
         s,
     )
@@ -232,3 +234,7 @@ def read_journals_action(s: Services) -> None:
         print()
     print(f"({len(entries)} {'entry' if len(entries) == 1 else 'entries'})")
     pause()
+
+
+def questionnaire_menu_action(s: Services) -> None:
+    assessment_menu.run(s)

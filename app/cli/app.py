@@ -21,6 +21,7 @@ from app.models.user import MHWP, Patient
 from app.utils.errors import AppError
 from app.services.auth import AuthService, Session
 from app.services.admin import AdminService
+from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
 
 
@@ -137,6 +138,7 @@ class Services:
         self.admin = None
         self.analytics = None
         self.patient = None
+        self.mhwp = None
 
 
 def build_services(
@@ -151,6 +153,9 @@ def build_services(
 
     if session.user.role == "patient":
         service.patient = PatientService(repo, session)
+
+    if session.user.role == "mhwp":
+        service.mhwp = MHWPService(repo, session)
 
     if session.user.role in ("admin", "mhwp"):
         service.analytics = AnalyticsService(repo, session)

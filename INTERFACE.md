@@ -191,6 +191,24 @@ MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
 `crisis_check` is not implemented yet; its future behavior is not part of the
 current service contract.
 
+## Patient CLI
+
+`app/cli/patient_menu.py` implements the menu opened for a patient after login.
+`run(s: Services)` uses `s.patient`, the `PatientService` created for that
+session. The menu currently offers:
+
+| Menu item | Behavior |
+| --------- | -------- |
+| My profile | Shows the patient's contact details and assigned MHWP, if any. The patient can edit their first name, last name, email and emergency contact email; blank fields keep their current values. |
+| My mood | Lets the patient log today's mood (levels 1-6, with an optional comment) or view mood history for the last 30 days. If today's mood is already logged, the menu asks before overwriting it. |
+| Journal | Lets the patient write a multi-line entry or read saved entries, newest first. An empty composition cancels without saving. |
+
+`0` or `q` returns from the current menu/action; from the patient menu this logs
+the patient out and returns to the login prompt. `Back` from an action returns
+to its menu. Service `AppError`s are displayed with `fail()` and the menu
+continues. Disabled patients receive a warning, can still view their profile
+and records, and are blocked from writes by the menu and the service.
+
 ## Resource service
 
 `ResourceService` in `app/services/resources.py` is a read-only service that
@@ -247,15 +265,16 @@ being looked up; the message is printed and the prompt repeats.
 `Services` bundles the services a menu may use, one attribute per role, holding
 `None` for a role the logged-in user does not have.
 `build_services(repo, session)` constructs only the services that user's role
-allows, so the `PermissionDenied` check in each service's constructor is crossed
-once, at login, instead of on every action. `ROLE_MENUS` maps a role name to
-that role's menu function; a role with no entry is told that its menu is not
-available yet.
+allows: `admin` receives `AdminService`, `admin` and `mhwp` receive
+`AnalyticsService`, and `patient` receives `PatientService`. Each service
+constructor enforces its role permission. `ROLE_MENUS` maps `admin`, `mhwp` and
+`patient` to their corresponding CLI menus; a role with no entry is told its
+menu is not available yet.
 
-Every role menu exposes `run(s: Services)` and takes no other argument. A menu
-that needs the logged-in user reads it from the service it already holds, such
-as `s.admin.user`, because `BaseService` stores the session. Menus therefore
-never repeat a permission check that `build_services` has already made.
+The dispatcher passes the session and `Services` bundle to the selected menu.
+The admin and patient menus expose `run(s: Services)`; the MHWP menu exposes
+`run(session, s)`. Menus use the services built for the logged-in user (for
+example, `s.patient.user`) rather than constructing services themselves.
 
 ## Validation
 

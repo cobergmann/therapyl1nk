@@ -1,0 +1,240 @@
+from __future__ import annotations
+from typing import TYPE_CHECKING
+
+# cli/prompts.py (P2) is the ONLY place that calls input(). Every ask_* function loops until
+# the answer is valid, returns None for a skipped optional prompt, and raises Back on "q".
+from app.cli.prompts import (
+    Back,
+    ask_email,
+    ask_int,
+    ask_multiline,
+    ask_name,
+    ask_text,
+    ask_yes_no,
+    fail,
+    info,
+    ok,
+    pause,
+    print_menu,
+    show_table,
+    warn,
+)
+from app.cli import assessment_menu
+
+from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
+from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
+from app.utils.errors import AlreadyExists, AppError
+
+
+
+if TYPE_CHECKING:
+    from app.cli.app import Services
+
+#MENU LOOP
+def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
+    """Shows a numberred menunutil user picks 0/types 'q'
+
+    action_menu maps number to (label,handler). Handler is a func that takes the Services bundle.
+    0 has no handler, means "go back"/"quit" (log out on main menu)
+    """
+    while True:
+        print_menu(title, {key: label for key, (label, _handler) in action_menu.items()})
+        try:
+            choice = ask_int(
+                f"Choose [{min(action_menu)}-{max(action_menu)}]: ",
+                min(action_menu),
+                max(action_menu),
+            )
+        except Back:
+            return                      # "q" = same as 0: back one level
+        if choice == 0:
+            return
+
+        try:
+            action_menu[choice][1](s)   # call the handler for this number
+        except Back:
+            continue                    # user typed q inside the action: show the menu again
+        except AppError as error:
+            # Every business error (validation, permission, not found, damaged file...)
+            # subclasses AppError (utils/errors.py), so ONE except covers them all.
+            # The service wrote the message for the user; we just show it.
+            fail(str(error))
+
+def run(s: Services) -> None:
+    """Entry point. cli/app.py calls this through ROLE_MENUS["patient"](services)."""
+    # s.patient is the PatientService that app.build_services made for this login.
+    # .user is the logged-in Patient object (set in BaseService.__init__).
+    if s.patient.user.is_disabled:
+        # Disabled users CAN log in (brief), but every write is refused by the service.
+        warn("Your account is disabled. You can view your data but cannot change anything.")
+
+    _menu_loop(
+        "PATIENT MENU",
+        {
+            1: ("My profile", profile_action),
+            2: ("My mood", mood_menu_action),
+            3: ("Journal", journal_menu_action),
+            4: ("Questionnaires", questionnaire_menu_action),
+            0: ("Log out", None),
+        },
+        s,
+    )
+
+#helpers
+def _mood_label( level: int) -> str:
+    """Displays mood level with colour name"""
+    name, colour  = MOOD_LEVELS[level]     # MOOD_LEVELS values are (name, colour) tuples
+    return f"{name} ({colour})"
+
+def _refuse_if_disabled(s: Services) -> bool:
+    """Returns True if the user is disabled, and shows a warning. False otherwise."""
+    if s.patient.user.is_disabled:
+        fail("Your account is disabled. You cannot change anything.")
+        return True
+    return False
+
+#------------------------------------------------------------------------------------------------------------------------------
+# 1. Profile  (P-a)  ->  PatientService.my_mhwp(), update_profile()
+
+def profile_action(s: Services) -> None:
+    user = s.patient.user
+    mhwp = s.patient.my_mhwp()
+
+    print(f"Name:                    {user.full_name()}")
+    print(f"Username:                {user.username}")
+    print(f"Email:                   {user.email}")
+    print(f"Emergency contact email: {user.emergency_email}")
+
+    if mhwp is None:
+        print("Your MHWP:                not allocated yet")
+    else:
+        print(f"Your MHWP:               Dr {mhwp.first_name} {mhwp.last_name}")
+
+    if not ask_yes_no("Edit your profile? (y/N): "):
+        return
+    if _refuse_if_disabled(s):
+        return
+
+    print("Press Enter to keep a value, q to cancel, or type a new value.")
+    fields = [
+        ("First name", "first_name", ask_name),
+        ("Last name", "last_name", ask_name),
+        ("Email", "email", ask_email),
+        ("Emergency contact email", "emergency_email", ask_email),
+    ]
+
+    changes = {}
+    for label, attribute, ask_function in fields:
+        current = getattr(user, attribute)  # show the current value in brackets
+        value = ask_function(f"{label} [{current}]: ", optional=True)
+        if value is not None:               # only send what the user changed
+            changes[attribute] = value
+
+    if not changes:
+        info("No changes made.")
+        return
+    s.patient.update_profile(**changes)     # validates again, saves, syncs the session
+    ok("Profile updated")
+
+
+#------------------------------------------------------------------------------------------------------------------------------
+# 2. Mood  (P-b)  ->  PatientService.log_mood(), mood_today(), list_moods()
+
+def mood_menu_action(s: Services) -> None:
+    _menu_loop(
+        "MOOD",
+        {
+            1: ("Log today's mood", log_mood_action),
+            2: ("View my mood history", mood_history_action),
+            0: ("Back", None),
+        },
+        s,
+    )
+
+def log_mood_action(s:Services) -> None:
+    if _refuse_if_disabled(s):
+        return
+
+    print("How are you feeling today?")
+    for level in sorted(MOOD_LEVELS, reverse = True):     # 6 down to 1, best first
+        print(f"    {level}  {_mood_label(level)}")
+    lowest, highest = min(MOOD_LEVELS), max(MOOD_LEVELS)
+    level = ask_int(f"Your mood [{lowest}-{highest}, q to go back]: ", lowest, highest)
+    comment = ask_text("Comment (optional, Enter to skip): ", optional=True, max_len=500)
+
+    try:
+        entry = s.patient.log_mood(level, comment)      # None comment is handled by the service
+        ok(f"Saved: {entry.date}  {_mood_label(entry.level)}")
+    except AlreadyExists:
+        # The service can't ask questions, so it raised. WE ask, then call again with
+        # overwrite=True. (Any other AppError is NOT caught here, so it goes to the loop.)
+        current = s.patient.mood_today()
+        shown = MOOD_LEVELS[current.level][0] if current else "mood"   # name only: avoids "(Low (orange))"
+        if not ask_yes_no(f"You already logged a mood today ({shown}). Overwrite? [y/N]: "):
+            info("Kept your existing mood.")
+            return
+        entry = s.patient.log_mood(level, comment, overwrite=True)
+        ok(f"Updated: {entry.date}  {_mood_label(entry.level)}")
+
+def mood_history_action(s: Services) -> None:
+    moods = s.patient.list_moods()                    # newest first, last 30 days incl. today
+    if not moods:
+        info("You have not logged any moods in the last 30 days.")
+        return
+    rows = []
+    for mood in moods:                        # people expect the newest at the top
+        name, colour = MOOD_LEVELS[mood.level]
+        rows.append([mood.date, mood.level, name, colour, mood.comment])
+    show_table(["Date", "Level", "Mood", "Colour", "Comment"], rows)   # prompts.show_table aligns columns
+    print(f"({len(moods)} {'entry' if len(moods) == 1 else 'entries'})")   # "1 entry", "2 entries"
+    pause()
+
+
+
+
+#------------------------------------------------------------------------------------------------------------------------------
+# 3. Journal  (P-c)  ->  PatientService.add_journal(), list_journals()
+
+def journal_menu_action(s: Services) -> None:
+    _menu_loop(
+        "JOURNAL",
+        {
+            1: ("Write a new entry", write_journal_action),
+            2: ("Read my entries", read_journals_action),
+            0: ("Back", None)
+        },
+        s,
+
+    )
+
+def write_journal_action(s: Services) -> None:
+    if _refuse_if_disabled(s):
+        return
+    try:
+        # Prints the instruction, reads lines until an empty line, returns them joined by
+        # newlines. If NOTHING was typed it raises Back (that is how "leave it empty to cancel" works).
+        text = ask_multiline("Write your entry. Finish with an empty line. Leave it empty to cancel.")
+    except Back:
+        info("Nothing entered, not saved") # empty is not an error (plan's validation table)
+        return
+
+    entry = s.patient.add_journal(text)    # appends a NEW entry with the current timestamp
+    ok(f"Saved ({human(datetime_from_str(entry.timestamp))}).")    # ISO string -> datetime -> readable
+
+def read_journals_action(s: Services) -> None:
+    entries = s.patient.list_journals()
+    if not entries:
+        info("You have no journal entries yet.")
+        return
+
+    for entry in entries:
+        print(human(datetime_from_str(entry.timestamp)))
+        for line in entry.text.splitlines():
+            print(f"    {line}")
+        print()
+    print(f"({len(entries)} {'entry' if len(entries) == 1 else 'entries'})")
+    pause()
+
+
+def questionnaire_menu_action(s: Services) -> None:
+    assessment_menu.run(s)

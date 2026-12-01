@@ -78,6 +78,17 @@ class TestMain(unittest.TestCase):
         self.assertIn("patient8", output)
         self.assertIn("no MHWP", output)
         self.assertIn("Bye.", output)
+
+    def test_login_list_keeps_demo_patient_after_email_change(self):
+        patient = self.repo.get_user_by_username("patient1")
+        patient["email"] = "alice@newdomain.test"
+        self.repo.update("users", patient)
+
+        output = self.run_main([], ["q"])
+
+        self.assertIn("patient1", output)
+        self.assertIn("Alice Smith", output)
+
     def test_test_email_reports_smtp_acceptance_without_starting_app(self):
         with (mock.patch.object(main, "EmailService") as email_service,
               mock.patch.object(main, "run") as run):

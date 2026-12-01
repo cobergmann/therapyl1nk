@@ -164,12 +164,13 @@ class TestAnalyticsPlaceholders(RepoTestCase):
 class TestMhwpMenu(RepoTestCase):
     def _run(self, answers):
         session = self.login("mhwp1")
-        service = AnalyticsService(self.repo, session)
+        services = cli_app.build_services(self.repo, session)
+        services.analytics = AnalyticsService(self.repo, session)
         output = io.StringIO()
         with (mock.patch("builtins.input", side_effect=answers),
               mock.patch("app.cli.mhwp_menu.webbrowser.open"),
               redirect_stdout(output)):
-            run(session, type("Services", (), {"analytics": service})())
+            run(session, services)
         return output.getvalue()
 
     def test_dashboard_option_shows_patients_and_a_chart(self):
@@ -183,9 +184,10 @@ class TestMhwpMenu(RepoTestCase):
         self.assertIn("not a diagnosis", text)
         self.assertTrue((Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file())
 
-    def test_calendar_requests_and_records_are_still_placeholders(self):
-        text = self._run(["1", "2", "3", "0"])
-        self.assertEqual(text.count("coming soon"), 3)
+    def test_calendar_and_requests_remain_placeholders_records_are_available(self):
+        text = self._run(["1", "2", "3", "q", "0"])
+        self.assertEqual(text.count("coming soon"), 2)
+        self.assertIn("Omar Haddad (patient2)", text)
 
     def test_q_logs_out_and_a_bad_choice_is_rejected(self):
         self.assertIn("MHWP MENU", self._run(["q"]))
@@ -213,7 +215,7 @@ class TestMhwpMenu(RepoTestCase):
         self.assertNotIn("coming soon", text)
 
 
-    def test_show_menus_opens_the_mhwp_menu_only(self):
+    def test_show_menus_opens_the_menu_for_each_supported_role(self):
         mhwp = self.login("mhwp1")
         patient = self.login("patient1")
 
@@ -226,17 +228,12 @@ class TestMhwpMenu(RepoTestCase):
         ):
             cli_app.show_menus(mhwp, self.repo)
 
-        with redirect_stdout(patient_output):
+        with (
+            mock.patch("builtins.input", side_effect=["0"]),
+            redirect_stdout(patient_output),
+        ):
             cli_app.show_menus(patient, self.repo)
 
         self.assertIn("MHWP MENU", mhwp_output.getvalue())
-
-        self.assertIn(
-            "No menu for this role yet.",
-            patient_output.getvalue(),
-        )
-
-        self.assertNotIn(
-            "MHWP MENU",
-            patient_output.getvalue(),
-        )
+        self.assertIn("PATIENT MENU", patient_output.getvalue())
+        self.assertNotIn("MHWP MENU", patient_output.getvalue())

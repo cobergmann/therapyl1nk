@@ -85,7 +85,10 @@ the target is an administrator. For a patient or MHWP, it calls
 
 `MHWPService` in `app/services/mhwp.py` manages patient records for Mental Health and Wellbeing Practitioners (MHWPs).
 
-The service allows practitioners to retrieve their allocated patients, update predefined mental health conditions, add clinical notes and access patient records.
+`MHWPService(repo, session)` raises `PermissionDenied` unless the logged-in user
+has the MHWP role. It allows practitioners to retrieve their allocated
+patients, update predefined mental health conditions, add clinical notes and
+access patient records.
 
 | Method                                   | Return value                                                          |
 | ---------------------------------------- | --------------------------------------------------------------------- |
@@ -96,17 +99,20 @@ The service allows practitioners to retrieve their allocated patients, update pr
 
 ### Access control
 
-All methods require the authenticated user to have the MHWP role. Practitioners can only access patients allocated to them.
+The service constructor enforces the MHWP role. Practitioners can only access
+patients allocated to them.
 
 - `NotFound` is raised when a patient does not exist.
 - `PermissionDenied` is raised when a patient is not allocated to the practitioner.
-- `_require_active()` prevents disabled practitioners from modifying patient records.
+- `_require_active()` prevents disabled practitioners from modifying patient
+  records. They can still view their patients' records.
 
 ### Patient conditions
 
 `set_conditions()` uses `validate_conditions()` to ensure that conditions belong to the predefined list in `app/utils/constants.py`.
 
-Conditions are normalised, duplicates are removed and the updated record is saved through `Repository`.
+Conditions are normalised, duplicates are removed and the updated record is
+saved through `Repository`. An empty list clears the patient's conditions.
 
 ### Clinical notes
 
@@ -130,11 +136,18 @@ Empty notes are rejected. Existing notes are preserved, and changes are saved im
 
 Sensitive authentication information, including password hashes and salts, is excluded from the returned record.
 
-### Implementation status
+### Records menu
 
-The service-layer methods have been implemented. Unit tests currently cover patient retrieval, condition updates and note creation.
+`app/cli/records_menu.py` is opened from the MHWP menu's patient-record action.
+It lists the MHWP's assigned patients, lets the practitioner select a record,
+and displays patient details, conditions, notes, recent moods and questionnaire
+history. Active practitioners can set conditions or add a note. Disabled
+practitioners see the same record information in a read-only menu.
 
-Integration with the command-line records menu is still pending.
+The menu uses the `MHWPService` instance in `Services.mhwp`; the application
+builds this service for MHWP sessions. Unit tests cover patient access,
+condition validation and persistence, note creation, disabled-user behavior
+and the records menu.
 `set_disabled` sets `is_disabled` to the value it is given, so the same call
 disables and re-enables, and the menu decides which. An unknown `user_id`
 raises `NotFound`, and a user whose role is `admin` raises `ValidationError`:
@@ -210,6 +223,25 @@ and drops blank items. It calls `_require_active()`, so a disabled patient can
 read their plan but not change it. Crisis contacts are in `CRISIS_TEXT` in
 `app/utils/constants.py`.
 
+## Patient CLI
+
+`app/cli/patient_menu.py` implements the menu opened for a patient after login.
+`run(s: Services)` uses `s.patient`, the `PatientService` created for that
+session. The menu currently offers:
+
+| Menu item | Behavior |
+| --------- | -------- |
+| My profile | Shows the patient's contact details and assigned MHWP, if any. The patient can edit their first name, last name, email and emergency contact email; blank fields keep their current values. |
+| My mood | Lets the patient log today's mood (levels 1-6, with an optional comment) or view mood history for the last 30 days. If today's mood is already logged, the menu asks before overwriting it. |
+| Journal | Lets the patient write a multi-line entry or read saved entries, newest first. An empty composition cancels without saving. |
+| Questionnaires | Lets the patient complete PHQ-9 or GAD-7, see the total and score band, or review their assessment history. |
+
+`0` or `q` returns from the current menu/action; from the patient menu this logs
+the patient out and returns to the login prompt. `Back` from an action returns
+to its menu. Service `AppError`s are displayed with `fail()` and the menu
+continues. Disabled patients receive a warning, can still view their profile
+and records, and are blocked from writes by the menu and the service.
+
 ## Resource service
 
 `ResourceService` in `app/services/resources.py` is a read-only service that
@@ -234,10 +266,15 @@ and moods to tags, ranks by tag overlap, and returns the top three resources.
 ## Questionnaires
 
 `load_questionnaires() -> QuestionnaireSet` loads the questionnaire
-definitions. `score(kind, answers) -> tuple[int, str]` returns a total and
+definitions from `resources/questionnaires.json` and validates question counts,
+answer choices, and complete score-band coverage. `score(kind, answers) ->
+tuple[int, str]` validates and sums zero-based answers and returns a total and
 score band. `AssessmentService.take(kind, answers) -> Assessment` saves a
-patient's assessment, and `history(patient_id, kind=None) -> list[Assessment]`
-returns assessment history.
+patient's assessment. `history(patient_id, kind=None) -> list[Assessment]`
+returns newest-first history; patients can only access their own history, and
+MHWPs can access only their assigned patients' history. The patient CLI displays
+the configured informational disclaimer and lets a patient complete either
+questionnaire or review past results. The MHWP record includes the same history.
 
 ## Authentication
 
@@ -266,15 +303,18 @@ being looked up; the message is printed and the prompt repeats.
 `Services` bundles the services a menu may use, one attribute per role, holding
 `None` for a role the logged-in user does not have.
 `build_services(repo, session)` constructs only the services that user's role
-allows, so the `PermissionDenied` check in each service's constructor is crossed
-once, at login, instead of on every action. `ROLE_MENUS` maps a role name to
-that role's menu function; a role with no entry is told that its menu is not
-available yet.
+allows: `admin` receives `AdminService`, `mhwp` receives `MHWPService`,
+`admin` and `mhwp` receive `AnalyticsService`, and `patient` receives
+`PatientService` and `AssessmentService`. Each service constructor enforces its
+role permission.
+`ROLE_MENUS` maps `admin`, `mhwp` and
+`patient` to their corresponding CLI menus; a role with no entry is told its
+menu is not available yet.
 
-Every role menu exposes `run(s: Services)` and takes no other argument. A menu
-that needs the logged-in user reads it from the service it already holds, such
-as `s.admin.user`, because `BaseService` stores the session. Menus therefore
-never repeat a permission check that `build_services` has already made.
+The dispatcher passes the session and `Services` bundle to the selected menu.
+The admin and patient menus expose `run(s: Services)`; the MHWP menu exposes
+`run(session, s)`. Menus use the services built for the logged-in user (for
+example, `s.patient.user`) rather than constructing services themselves.
 
 ## Validation
 

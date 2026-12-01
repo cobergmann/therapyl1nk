@@ -56,18 +56,40 @@ class MHWPService(BaseService):
         self._require_active()
         patient = self._allocated_patient(patient_id)
 
+        patient.conditions = self._validated_conditions(conditions)
+
+        self.repo.update("users", patient.to_dict())
+
+        return patient
+
+    def add_conditions(
+        self, patient_id: int, conditions: list[str]
+    ) -> Patient:
+        """Add conditions for an allocated patient, keeping existing ones."""
+        self._require_active()
+        patient = self._allocated_patient(patient_id)
+        additions = self._validated_conditions(conditions)
+
+        if additions:
+            patient.conditions = validate_conditions(
+                [*patient.conditions, *additions]
+            )
+        else:
+            patient.conditions = []
+
+        self.repo.update("users", patient.to_dict())
+
+        return patient
+
+    @staticmethod
+    def _validated_conditions(conditions: list[str]) -> list[str]:
         if not isinstance(conditions, list) or any(
             not isinstance(condition, str) for condition in conditions
         ):
             raise ValidationError(
                 "Conditions must be a list of condition names."
             )
-
-        patient.conditions = validate_conditions(conditions) if conditions else []
-
-        self.repo.update("users", patient.to_dict())
-
-        return patient
+        return validate_conditions(conditions) if conditions else []
 
     def add_note(self, patient_id: int, text: str) -> Patient:
         """Append a dated, attributed note to a patient's record."""

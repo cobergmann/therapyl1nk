@@ -25,7 +25,6 @@ MAX_KEYWORD_LENGTH = 100
 # to open anything other than a normal web page (for example file:// would be unsafe).
 ALLOWED_URL_PREFIXES = ("http://", "https://")
 
-
 class ResourceService:
     """Read only, no session needed"""
 

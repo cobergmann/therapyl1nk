@@ -58,7 +58,7 @@ def _edit_plan(s: Services) -> None:
     """Ask the patient for items for each step, then save the plan."""
     plan = s.safety.get_plan()
     if plan is None:
-       old_steps = {}
+        old_steps = {}
     else:
         old_steps = plan.steps
 
@@ -75,11 +75,16 @@ def _edit_plan(s: Services) -> None:
             print(f"Currently: {', '.join(old_items)}")
 
         try:
-            items = ask_multiline(
-                "One item per line. Finish with an empty line. Leave it empty to keep what you have."
-            ).splitlines()
+            text = ask_multiline(
+            "One item per line. Finish with an empty line. "
+            "Leave it empty to keep what you have, or type - to clear it."
+            )
+            if text.strip() == "-":
+                items = []
+            else:
+                items = text.splitlines()
         except Back:
-            items = old_items
+                items = old_items
         steps[key] = items
        
     s.safety.save_plan(steps)

@@ -1,3 +1,6 @@
+"""Safety plan service: patients view and save their own Stanley & Brown safety plan."""
+
+
 from app.services.base import BaseService
 from app.models.safety_plan import SafetyPlan
 from app.utils.constants import SAFETY_PLAN_STEPS, SAFETY_ITEM_MAX_LEN

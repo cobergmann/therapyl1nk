@@ -1,5 +1,6 @@
 """Safety Plan model - Stanley & Brown 2012 Safety Planning Intervention."""
 
+
 class SafetyPlan:
     def __init__(self, patient_id, steps, plan_id=None):
         self.patient_id = patient_id

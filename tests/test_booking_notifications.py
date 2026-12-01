@@ -23,7 +23,11 @@ class BookingNotificationTests(RepoTestCase):
 
     @staticmethod
     def future_slot(days: int = 2) -> datetime:
-        return (datetime.now() + timedelta(days=days)).replace(
+        now = datetime.now()
+        days_to_next_b_day = days
+        while (now + timedelta(days_to_next_b_day)).weekday() > 4:
+            days_to_next_b_day += 1
+        return (now + timedelta(days=days_to_next_b_day)).replace(
             hour=10, minute=0, second=0, microsecond=0
         )
 
@@ -66,9 +70,7 @@ class BookingNotificationTests(RepoTestCase):
     def test_cancellation_by_mhwp_notifies_both_parties(self):
         appointment = self.create_request()
 
-        cancelled = self.mhwp_booking.cancel(
-            appointment.id, "Practitioner unavailable"
-        )
+        cancelled = self.mhwp_booking.cancel(appointment.id, "Practitioner unavailable")
 
         self.assertEqual(cancelled.status, "CANCELLED")
         self.assertEqual(len(self.repo.get_all("email_log")), 2)
@@ -79,7 +81,7 @@ class BookingNotificationTests(RepoTestCase):
 
     def test_reschedule_sends_one_notification_to_each_party_with_both_times(self):
         appointment = self.create_request()
-        new_start = self.future_slot(days=4)
+        new_start = self.future_slot() + timedelta(hours=1)
 
         rescheduled = self.patient_booking.reschedule(appointment.id, new_start)
 
@@ -87,12 +89,9 @@ class BookingNotificationTests(RepoTestCase):
         self.assertEqual(old_record["status"], "CANCELLED")
         self.assertEqual(rescheduled.status, "REQUESTED")
         self.assertEqual(len(self.repo.get_all("email_log")), 2)
-        outbox_messages = list(
-            (Path(self.tmp.name) / "outbox").glob("*.eml")
-        )
+        outbox_messages = list((Path(self.tmp.name) / "outbox").glob("*.eml"))
         self.assertEqual(len(outbox_messages), 2)
         for message in outbox_messages:
             contents = message.read_text(encoding="utf-8")
             self.assertIn("Previous time:", contents)
             self.assertIn("New time:", contents)
-

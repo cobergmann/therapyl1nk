@@ -24,6 +24,7 @@ from app.services.auth import AuthService, Session
 from app.services.admin import AdminService
 from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
+from app.services.safety import SafetyService
 
 
 def run(repo: Repository) -> None:
@@ -141,6 +142,7 @@ class Services:
         self.patient = None
         self.mhwp = None
         self.assessment = None
+        self.safety = None
 
 
 def build_services(
@@ -156,6 +158,7 @@ def build_services(
     if session.user.role == "patient":
         service.patient = PatientService(repo, session)
         service.assessment = AssessmentService(repo, session)
+        service.safety = SafetyService(repo, session)
 
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)

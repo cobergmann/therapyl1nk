@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from typing import TYPE_CHECKING
-from app.cli.prompts import Back, ask_int, fail, info, pause, print_menu
+from app.cli.prompts import Back, ask_int, fail, info, pause, print_menu, ask_multiline, ok
 from app.utils.constants import SAFETY_PLAN_STEPS
 from app.utils.errors import AppError
 
@@ -14,10 +14,11 @@ def run(s: Services) -> None:
     while True:
         print_menu("My Safety Plan", {
             1: "View Safety Plan",
+            2: "Edit Safety Plan",
             0: "Back"
         })
         try:
-            choice = ask_int("Choose [0-1, q to go back]: ", 0, 1)
+            choice = ask_int("Choose [0-2, q to go back]: ", 0, 2)
         except Back:
             return
         if choice == 0:
@@ -26,6 +27,8 @@ def run(s: Services) -> None:
         try:
             if choice == 1:
                 _view_plan(s)
+            elif choice == 2:
+                _edit_plan(s)
         except Back:
             continue
         except AppError as error:
@@ -50,3 +53,35 @@ def _view_plan(s: Services) -> None:
                 print(f"  {number}. {item}")
                 number = number + 1
     pause()
+
+def _edit_plan(s: Services) -> None:
+    """Ask the patient for items for each step, then save the plan."""
+    plan = s.safety.get_plan()
+    if plan is None:
+       old_steps = {}
+    else:
+        old_steps = plan.steps
+
+    steps = {}
+    for step in SAFETY_PLAN_STEPS:
+        key = step[0]
+        title = step[1]
+        question = step[2]
+        old_items = old_steps.get(key, [])
+
+        print(f"\n{title}")
+        print(question)
+        if old_items:
+            print(f"Currently: {', '.join(old_items)}")
+
+        try:
+            items = ask_multiline(
+                "One item per line. Finish with an empty line. Leave it empty to keep what you have."
+            ).splitlines()
+        except Back:
+            items = old_items
+        steps[key] = items
+       
+    s.safety.save_plan(steps)
+    ok("Safety plan saved.")
+

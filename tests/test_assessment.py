@@ -7,6 +7,7 @@ from app.models.assessment import Assessment
 from app.services.assessment import (
     AssessmentService,
     load_questionnaires,
+    reliable_changes,
     score,
 )
 from app.services.mhwp import MHWPService
@@ -22,6 +23,21 @@ def answers_for(kind: str, total: int) -> list[int]:
         answers[index] = min(3, remaining)
         remaining -= answers[index]
     return answers
+
+
+def recorded_assessment(
+    assessment_id: int, kind: str, total: int, taken_at: str
+) -> Assessment:
+    answers = answers_for(kind, total)
+    return Assessment(
+        assessment_id,
+        patient_id=5,
+        kind=kind,
+        answers=answers,
+        total=total,
+        band=score(kind, answers)[1],
+        taken_at=taken_at,
+    )
 
 
 class QuestionnaireScoringTests(RepoTestCase):
@@ -62,6 +78,34 @@ class QuestionnaireScoringTests(RepoTestCase):
             with self.subTest(kind=kind, answers=answers):
                 with self.assertRaises(ValidationError):
                     score(kind, answers)
+
+    def test_reliable_change_uses_thresholds_and_first_and_latest_scores(self):
+        assessments = [
+            recorded_assessment(3, "PHQ9", 14, "2026-03-01T10:00"),
+            recorded_assessment(2, "PHQ9", 14, "2026-02-01T10:00"),
+            recorded_assessment(1, "PHQ9", 20, "2026-01-01T10:00"),
+            recorded_assessment(5, "GAD7", 10, "2026-03-01T10:00"),
+            recorded_assessment(4, "GAD7", 6, "2026-01-01T10:00"),
+        ]
+
+        results = reliable_changes(assessments)
+
+        self.assertEqual(results[0]["change"], -6)
+        self.assertEqual(results[0]["outcome"], "Reliable improvement")
+        self.assertEqual(results[1]["change"], 4)
+        self.assertEqual(results[1]["outcome"], "Reliable deterioration")
+
+    def test_reliable_change_reports_small_changes_and_insufficient_history(self):
+        assessments = [
+            recorded_assessment(1, "PHQ9", 15, "2026-01-01T10:00"),
+            recorded_assessment(2, "PHQ9", 10, "2026-02-01T10:00"),
+            recorded_assessment(3, "GAD7", 8, "2026-03-01T10:00"),
+        ]
+
+        results = reliable_changes(assessments)
+
+        self.assertEqual(results[0]["outcome"], "No reliable change")
+        self.assertEqual(results[1]["outcome"], "Need 2 scores (1 found)")
 
 
 class AssessmentServiceTests(RepoTestCase):
@@ -195,6 +239,37 @@ class AssessmentMenuTests(RepoTestCase):
 
         self.assertIn("Anxiety questionnaire (GAD-7)", output.getvalue())
         self.assertIn("mild", output.getvalue())
+        self.assertIn("Need 2 scores (1 found)", output.getvalue())
+
+    def test_patient_history_displays_reliable_change_for_each_measure(self):
+        session = self.login("patient1")
+        service = AssessmentService(self.repo, session)
+        with mock.patch(
+            "app.services.assessment.now_str",
+            side_effect=[
+                "2026-01-01T10:00",
+                "2026-02-01T10:00",
+                "2026-01-01T11:00",
+                "2026-02-01T11:00",
+            ],
+        ):
+            service.take("PHQ9", answers_for("PHQ9", 18))
+            service.take("PHQ9", answers_for("PHQ9", 12))
+            service.take("GAD7", answers_for("GAD7", 5))
+            service.take("GAD7", answers_for("GAD7", 9))
+        output = io.StringIO()
+
+        with (
+            mock.patch("builtins.input", side_effect=["3", "0"]),
+            redirect_stdout(output),
+        ):
+            run_assessment_menu(type("Services", (), {"assessment": service})())
+
+        displayed = output.getvalue()
+        self.assertIn("Reliable improvement", displayed)
+        self.assertIn("Reliable deterioration", displayed)
+        self.assertIn("6 points", displayed)
+        self.assertIn("4 points", displayed)
 
     def test_patient_sees_all_full_gad7_questions_when_completing_it(self):
         session = self.login("patient1")

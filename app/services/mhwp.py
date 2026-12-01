@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from app.models.user import Patient
-from app.services.assessment import AssessmentService
+from app.services.assessment import AssessmentService, reliable_changes
 from app.services.base import BaseService
 from app.utils.dates import today_str
 from app.utils.errors import NotFound, PermissionDenied, ValidationError
@@ -112,12 +112,10 @@ class MHWPService(BaseService):
             reverse=True,
         )[:5]
 
-        assessments = [
-            assessment.to_dict()
-            for assessment in AssessmentService(self.repo, self.session).history(
-                patient.id
-            )
-        ]
+        assessment_history = AssessmentService(self.repo, self.session).history(
+            patient.id
+        )
+        assessments = [assessment.to_dict() for assessment in assessment_history]
 
         # Return only details needed by the records menu.
         # Never expose password hashes or salts.
@@ -134,4 +132,5 @@ class MHWPService(BaseService):
             "notes": list(patient.notes),
             "recent_moods": recent_moods,
             "assessments": assessments,
+            "reliable_changes": reliable_changes(assessment_history),
         }

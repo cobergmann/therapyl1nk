@@ -11,7 +11,12 @@ from app.cli.prompts import (
     print_menu,
     show_table,
 )
-from app.services.assessment import AssessmentService, load_questionnaires
+from app.services.assessment import (
+    AssessmentService,
+    ReliableChangeResult,
+    load_questionnaires,
+    reliable_changes,
+)
 from app.utils.dates import datetime_from_str, human
 from app.utils.errors import AppError
 
@@ -94,3 +99,30 @@ def _show_history(service: AssessmentService) -> None:
             for assessment in assessments
         ],
     )
+    show_reliable_changes(reliable_changes(assessments))
+
+
+def show_reliable_changes(results: list[ReliableChangeResult]) -> None:
+    questionnaires = load_questionnaires()
+    print("\nReliable change (earliest to latest recorded score)")
+    show_table(
+        ["Questionnaire", "First score", "Latest score", "Change", "Threshold", "Result"],
+        [
+            [
+                questionnaires[result["kind"]]["title"],
+                _score_with_date(result["first_score"], result["first_taken_at"]),
+                _score_with_date(result["latest_score"], result["latest_taken_at"]),
+                f"{result['change']:+d}" if result["change"] is not None else "-",
+                f"{result['threshold']} points",
+                result["outcome"],
+            ]
+            for result in results
+        ],
+    )
+    info("Change is latest minus first; lower scores indicate improvement.")
+
+
+def _score_with_date(score_value: int | None, taken_at: str | None) -> str:
+    if score_value is None or taken_at is None:
+        return "-"
+    return f"{score_value} ({human(datetime_from_str(taken_at))})"

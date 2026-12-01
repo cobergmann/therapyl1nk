@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from app.cli import admin_menu, mhwp_menu, patient_menu
@@ -24,6 +23,9 @@ from app.services.auth import AuthService, Session
 from app.services.admin import AdminService
 from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
+from app.services.booking import BookingService
+
+# from app.services.resources import ResourceService
 
 
 def run(repo: Repository) -> None:
@@ -52,9 +54,7 @@ def run(repo: Repository) -> None:
 
 def login_screen(auth: AuthService) -> Session | None:
     while True:
-        username = input(
-            "Username [r = register, q = quit]: "
-        ).strip()
+        username = input("Username [r = register, q = quit]: ").strip()
 
         if username.lower() == "q":
             return None
@@ -77,48 +77,29 @@ def register_screen(auth: AuthService) -> None:
     """Let a new patient or MHWP create an account."""
 
     try:
-        role = ask_choice(
-            "Register as? [1-2, q to go back]: ",
-            ["Patient", "MHWP"]
-        )
+        role = ask_choice("Register as? [1-2, q to go back]: ", ["Patient", "MHWP"])
 
         first_name = ask_name("First name: ")
         last_name = ask_name("Last name: ")
         email = ask_email("Email: ")
 
         if role == 0:
-            emergency_email = ask_email(
-                "Emergency contact email: "
-            )
+            emergency_email = ask_email("Emergency contact email: ")
 
             conditions = ask_conditions(
-                "Conditions [Enter to skip, q to go back]: ",
-                optional=True
+                "Conditions [Enter to skip, q to go back]: ", optional=True
             )
 
             user = Patient(
-                "",
-                first_name,
-                last_name,
-                email,
-                emergency_email,
-                conditions=conditions
+                "", first_name, last_name, email, emergency_email, conditions=conditions
             )
 
         else:
             specialisation = ask_text("Specialisation: ")
 
-            user = MHWP(
-                "",
-                first_name,
-                last_name,
-                email,
-                specialisation
-            )
+            user = MHWP("", first_name, last_name, email, specialisation)
 
-        user.password = input(
-            "Password (press Enter for none): "
-        )
+        user.password = input("Password (press Enter for none): ")
 
         user = auth.register(user)
 
@@ -141,12 +122,11 @@ class Services:
         self.patient = None
         self.mhwp = None
         self.assessment = None
+        self.booking = None
+        self.resources = None
 
 
-def build_services(
-    repo: Repository,
-    session: Session
-) -> Services:
+def build_services(repo: Repository, session: Session) -> Services:
 
     service = Services()
 
@@ -156,6 +136,7 @@ def build_services(
     if session.user.role == "patient":
         service.patient = PatientService(repo, session)
         service.assessment = AssessmentService(repo, session)
+        # service.resources = ResourceService(catalog_path) # TODO uncomment once implemented
 
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)
@@ -163,13 +144,13 @@ def build_services(
     if session.user.role in ("admin", "mhwp"):
         service.analytics = AnalyticsService(repo, session)
 
+    if session.user.role in ("patient", "mhwp"):
+        service.booking = BookingService(repo, session)
+
     return service
 
 
-def show_menus(
-    session: Session,
-    repo: Repository
-) -> None:
+def show_menus(session: Session, repo: Repository) -> None:
     """Open the appropriate menu for the current user."""
 
     user_menu = ROLE_MENUS.get(session.user.role)
@@ -213,15 +194,10 @@ def show_login_accounts(repo: Repository) -> None:
         | {f"patient{i}" for i in range(1, 9)}
     )
 
-    users = [
-        user for user in users
-        if user.get("username") in demo_usernames
-    ]
+    users = [user for user in users if user.get("username") in demo_usernames]
 
     names = {
-        user["id"]: _person_name(user)
-        for user in users
-        if type(user.get("id")) is int
+        user["id"]: _person_name(user) for user in users if type(user.get("id")) is int
     }
 
     groups = (
@@ -230,19 +206,16 @@ def show_login_accounts(repo: Repository) -> None:
         ("patient", "Patient"),
     )
 
-    lines = [
-        "Demo accounts:",
-        ""
-    ]
+    lines = ["Demo accounts:", ""]
 
     found = False
 
     for role, title in groups:
 
         members = [
-            user for user in users
-            if user.get("role") == role
-            and isinstance(user.get("username"), str)
+            user
+            for user in users
+            if user.get("role") == role and isinstance(user.get("username"), str)
         ]
 
         if not members:
@@ -269,9 +242,7 @@ def show_login_accounts(repo: Repository) -> None:
                 else:
                     detail += " - MHWP assigned"
 
-            lines.append(
-                "  " + user["username"].ljust(12) + detail
-            )
+            lines.append("  " + user["username"].ljust(12) + detail)
 
         lines.append("")
 

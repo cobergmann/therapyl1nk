@@ -127,6 +127,24 @@ REQUESTED_APPOINTMENTS = [
     (4, 11, "patient3"),
 ]
 
+# How many weeks of past appointments the seed creates, so that the admin dashboard
+# has history to compare the current week against.
+HISTORY_WEEKS = 8
+
+# Standing weekly appointments, used to fill the weeks before this one. Each row repeats
+# on its own cadence: 1 is every week, 2 is every second week. The slots are the same ones
+# the patient has in the current week, so a patient keeps their usual hour with their MHWP.
+# (day offset, hour, username, weeks between appointments)
+RECURRING_APPOINTMENTS = [
+    (0, 10, "patient1", 1),
+    (1, 14, "patient2", 2),
+    (2, 11, "patient3", 1),
+    (0, 9, "patient4", 1),
+    (3, 13, "patient5", 2),
+    (1, 11, "patient6", 1),
+    (4, 9, "patient7", 2),
+]
+
 # username -> [(day offset, timestamp, text)]
 JOURNALS = {
     "patient1": [
@@ -261,6 +279,7 @@ def create_demo_data(repo: Repository) -> None:
         repo.add("users", patient.to_dict(), audit=False)
     seed_moods(repo)
     seed_appointments(repo)
+    seed_appointment_history(repo)
     seed_journals(repo)
 
 
@@ -403,6 +422,46 @@ def seed_appointments(repo: Repository) -> None:
         )
 
         repo.add("appointments", appointment.to_dict(), audit=False)
+
+
+def seed_appointment_history(repo: Repository) -> None:
+    """This function seeds past appointments into the appointment collection.
+
+    Each row of RECURRING_APPOINTMENTS repeats on its own cadence across the HISTORY_WEEKS
+    weeks before this one. Past appointments are always confirmed, because a requested
+    appointment that is weeks old would sit in its MHWP's queue forever.
+    """
+
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+
+    for weeks_ago in range(1, HISTORY_WEEKS + 1):
+        for appointment in RECURRING_APPOINTMENTS:
+            day_offset, hour, username, every = appointment
+
+            if weeks_ago % every != 0:
+                continue
+
+            patient = repo.get_user_by_username(username)
+
+            if patient is None:
+                continue
+
+            start = datetime.combine(
+                week_start - timedelta(weeks=weeks_ago) + timedelta(days=day_offset),
+                time(hour=hour),
+            )
+            end = start + timedelta(minutes=SLOT_MINUTES)
+
+            appointment = Appointment(
+                patient["id"],
+                patient["mhwp_id"],
+                datetime_to_str(start),
+                datetime_to_str(end),
+                Appointment.CONFIRMED,
+            )
+
+            repo.add("appointments", appointment.to_dict())
 
 
 def seed_journals(repo: Repository) -> None:

@@ -72,7 +72,7 @@ class TestDemoDataAndLogin(unittest.TestCase):
             + len(REQUESTED_APPOINTMENTS)
             + sum(
                 HISTORY_WEEKS // every
-                for _day, _hour, _username, every in RECURRING_APPOINTMENTS
+                for _day, _hour, _username, every, _hours in RECURRING_APPOINTMENTS
             ),
         )
         self.assertEqual(

@@ -59,21 +59,27 @@ an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 1. Copy `config.example.json` to `config.json` in the project folder.
 2. Set `host` to `smtp.gmail.com`, `port` to `587`, `username` and `from_email`
    to the group email address, and `password` to that account's app password.
+   Generate an app password in the Google Account's Security settings under
+   **App passwords**; Google may require 2-Step Verification. Use this instead
+   of the account's normal password.
 3. Keep `config.json` private. It is ignored by Git; do not commit it or include
    it in the coursework ZIP.
 
 To test the SMTP settings without making an appointment, run
 `python3 main.py --test-email your-address@example.com`. This sends a real test
-message if SMTP is configured. If the message is only saved to `outbox/`, it
-was not delivered.
+message if SMTP is configured and records the attempt in
+`data/email_log.json`. It does not change an appointment. If the message is
+only saved to `outbox/`, it was not delivered.
 
-The application uses SMTP with STARTTLS. If the config is absent or SMTP cannot
-be reached, it writes `.eml` files to `outbox/` and records the delivery status
-in `data/email_log.json`. Incomplete or invalid settings are reported rather
-than silently treated as a successful send. An outbox file is saved, not
-delivered; open it and send it manually if needed. The outbox and email log may
-contain recipients' email addresses and are excluded from Git. Patient and MHWP
-menus still need to be connected to the booking service.
+The application uses SMTP with STARTTLS. If `config.json` is absent, its SMTP
+credential fields are all blank (as in the untouched template), or SMTP delivery
+fails, it writes `.eml` files to `outbox/` and records the delivery status in
+`data/email_log.json`. Incomplete or invalid settings are reported as errors
+instead of silently treated as a successful send or saved to the outbox. An
+outbox file is saved, not delivered; open it and send it manually if needed.
+The outbox and email log may contain recipients' email addresses and are
+excluded from Git. Patient and MHWP menus still need to be connected to the
+booking service.
 
 ## Current functionality
 
@@ -84,6 +90,11 @@ The application loop lives in `app/cli/app.py`. After a successful login it show
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
+
+The resource service can load `resources/meditations.json`, rank catalogue entries by
+keyword, open valid HTTP(S) resource links, and recommend entries by patient
+conditions and recent moods. The patient-menu workflow for selecting and opening
+resources is still to be connected.
 
 ## PHQ-9 and GAD-7 questionnaires
 

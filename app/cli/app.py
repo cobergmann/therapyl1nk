@@ -23,6 +23,7 @@ from app.services.auth import AuthService, Session
 from app.services.admin import AdminService
 from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
+from app.services.safety import SafetyService
 from app.services.booking import BookingService
 
 # from app.services.resources import ResourceService
@@ -122,6 +123,7 @@ class Services:
         self.patient = None
         self.mhwp = None
         self.assessment = None
+        self.safety = None
         self.booking = None
         self.resources = None
 
@@ -136,6 +138,7 @@ def build_services(repo: Repository, session: Session) -> Services:
     if session.user.role == "patient":
         service.patient = PatientService(repo, session)
         service.assessment = AssessmentService(repo, session)
+        service.safety = SafetyService(repo, session)
         # service.resources = ResourceService(catalog_path) # TODO uncomment once implemented
 
     if session.user.role == "mhwp":

@@ -49,7 +49,7 @@ def _patient_record_menu(service: MHWPService, patient_id: int) -> None:
                 info("Read-only: your account is disabled.")
             else:
                 actions = {
-                    1: "Set conditions",
+                    1: "Add conditions",
                     2: "Add note",
                 }
             actions[0] = "Back"
@@ -59,11 +59,12 @@ def _patient_record_menu(service: MHWPService, patient_id: int) -> None:
                 return
             if choice == 1:
                 conditions = ask_conditions(
-                    "Choose conditions by number, or choose (none) to clear: ",
+                    "Choose conditions to add by number (separate multiple "
+                    "numbers with commas), or choose (none) to clear: ",
                     optional=True,
                 )
                 if conditions is not None:
-                    service.set_conditions(patient_id, conditions)
+                    service.add_conditions(patient_id, conditions)
                     ok("Conditions saved.")
             elif choice == 2:
                 try:

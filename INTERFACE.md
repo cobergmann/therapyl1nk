@@ -9,7 +9,7 @@ through `User.__init__`. Methods that are not yet implemented raise
 ## Models
 
 `app/models/` defines `User`, `Admin`, `MHWP`, `Patient`, `Appointment`,
-`MoodEntry`, `JournalEntry`, `Assessment` and `Resource`. Constructor
+`MoodEntry`, `JournalEntry`, `Assessment`, `Resource` and `SafetyPlan`. Constructor
 parameters specify the fields. Saved records provide
 `to_dict() -> dict` and `from_dict(data: dict)` interfaces. The read-only
 `Resource` class provides `from_dict(data: dict) -> Resource` only.
@@ -18,7 +18,7 @@ parameters specify the fields. Saved records provide
 ## Storage
 
 `Repository(data_folder)` manages these collections: `users`,
-`appointments`, `moods`, `journals`, `assessments` and `email_log`.
+`appointments`, `moods`, `journals`, `assessments`, `email_log` and `safety_plans`.
 
 | Method                             | Return value                 |
 | ---------------------------------- | ---------------------------- |
@@ -36,8 +36,8 @@ Writes go to a temporary file before replacing the saved file. Read/write
 failures and damaged records raise `DataFileError`; an unknown collection
 name raises `ValueError`.
 
-Deleting a patient also removes their appointments, moods, journals and
-assessments. Deleting an MHWP removes their appointments and unallocates
+Deleting a patient also removes their appointments, moods, journals,
+assessments and safety plan. Deleting an MHWP removes their appointments and unallocates
 their patients; the patients' records are retained.
 
 ## Admin service
@@ -204,6 +204,25 @@ MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
 `crisis_check` is not implemented yet; its future behavior is not part of the
 current service contract.
 
+## Safety plan service
+
+`SafetyService(repo, session)` in `app/services/safety.py` lets a patient view
+and save their own Stanley & Brown (2012) safety plan. It raises
+`PermissionDenied` for any role other than patient.
+
+| Method             | Return value           |
+| ------------------ | ---------------------- |
+| `get_plan()`       | `SafetyPlan` or `None` |
+| `save_plan(steps)` | Saved `SafetyPlan`     |
+
+`steps` is a dictionary from a step key in `SAFETY_PLAN_STEPS` to a list of
+item strings. Each patient has at most one plan: the first save creates it and
+later saves replace its steps. `save_plan` raises `ValidationError` for an
+unknown step key or an item longer than `SAFETY_ITEM_MAX_LEN`, trims spaces
+and drops blank items. It calls `_require_active()`, so a disabled patient can
+read their plan but not change it. Crisis contacts are in `CRISIS_TEXT` in
+`app/utils/constants.py`.
+
 ## Patient CLI
 
 `app/cli/patient_menu.py` implements the menu opened for a patient after login.
@@ -226,8 +245,7 @@ and records, and are blocked from writes by the menu and the service.
 ## Resource service
 
 `ResourceService` in `app/services/resources.py` is a read-only service that
-does not require a session. Its methods are currently interface definitions
-and raise `NotImplementedError`.
+does not require a session.
 
 | Method                             | Return value                   |
 | ---------------------------------- | ------------------------------ |
@@ -239,7 +257,11 @@ and raise `NotImplementedError`.
 The catalogue path points to the resource JSON catalogue
 (`resources/meditations.json`). Search splits the keyword into words, matches
 them against resource titles, tags and descriptions, and ranks resources with
-more matches higher. `open(resource)` opens its URL in the default browser.
+more matches higher. Empty and punctuation-only searches raise
+`ValidationError`. Catalogue read/JSON errors raise `DataFileError`.
+`open(resource)` accepts HTTP(S) URLs and opens them in the default browser;
+invalid URLs raise `ValidationError`, and a failed browser launch raises
+`AppError` with the URL for manual copying.
 Recommendations use recent moods to find relevant tags (for example,
 low-mood or high-mood support); the extension also maps patient conditions
 and moods to tags, ranks by tag overlap, and returns the top three resources.

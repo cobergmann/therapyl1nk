@@ -71,12 +71,12 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         """Log today's mood (one entry per day). Raises AlreadyExists if today already has an
         entry and overwrite is False; if overwrite is True the existing entry is updated."""
         self._require_active()     # Write method, so guard first (services/base.py).
-        level = validate_mood_level(level)  # Validate mood level (0-10).
+        level = validate_mood_level(level)  # Validate mood level (1-6).
         comment = validate_text(comment or "", 500)  # Validate comment length (max 500 chars).
         existing = self.mood_today()
 
         if existing is not None and not overwrite:
-            raise AlreadyExists("Mood entry for today already exists. Use overwrite=True to update it.")
+            raise AlreadyExists("You have already logged your mood today.")
 
         if existing is not None: # overwrite=True: change the SAME record (keeps its id, so still one row per day).
             existing.level = level
@@ -116,8 +116,9 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         return [MoodEntry.from_dict(r) for r in in_range]
 
     def add_journal(self, text: str) -> JournalEntry:
-        """Add a journal entry for today. If an entry already exists for today, it will be overwritten.
-           Empty text will be validated."""
+        """Add a journal entry stamped with the current date and time. A patient may write
+           several entries per day; each one is appended. Empty text raises ValidationError.
+        """
         self._require_active()             
 
         # Strips surrounding whitespace and rejects text over 5000 chars (plan's limit).

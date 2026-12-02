@@ -44,6 +44,19 @@ class RecordsMenuTests(RepoTestCase):
         self.assertIn("Reliable improvement", output.getvalue())
         self.assertIn("PHQ-9", output.getvalue())
 
+    def test_menu_adds_to_existing_conditions_and_shows_all(self):
+        self.service.set_conditions(self.patient["id"], ["Anxiety"])
+        output = io.StringIO()
+        with (
+            mock.patch("builtins.input", side_effect=["1", "2", "0"]),
+            redirect_stdout(output),
+        ):
+            _patient_record_menu(self.service, self.patient["id"])
+
+        updated = self.repo.get("users", self.patient["id"])
+        self.assertEqual(updated["conditions"], ["Anxiety", "Depression"])
+        self.assertIn("Conditions: Anxiety, Depression", output.getvalue())
+
     def test_disabled_user_is_shown_read_only_menu(self):
         self.session.user.is_disabled = True
         output = io.StringIO()

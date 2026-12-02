@@ -124,8 +124,8 @@ class BookingService(BaseService):
             mhwp_id=mhwp_id,
             start=datetime_to_str(start),
             end=datetime_to_str(start + timedelta(hours=1)),
-            requested_at=now_str(),
             status="REQUESTED",
+            requested_at=now_str(),
         )
 
         new_id = self.repo.add("appointments", appointment.to_dict(), actor=self.user)
@@ -273,6 +273,7 @@ class BookingService(BaseService):
             start=datetime_to_str(new_start),
             end=datetime_to_str(new_start + timedelta(hours=1)),
             status="REQUESTED",
+            requested_at=now_str(),
         )
 
         new_id = self.repo.add("appointments", appointment.to_dict(), actor=self.user)
@@ -281,6 +282,7 @@ class BookingService(BaseService):
 
         previous_start = appointment_data["start"]
         appointment_data["status"] = "CANCELLED"
+        appointment_data["cancelled_at"] = now_str()
         appointment_data["cancelled_by"] = self.user.id
         appointment_data["reason"] = "Rescheduled"
 

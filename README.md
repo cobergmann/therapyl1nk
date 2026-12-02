@@ -91,6 +91,11 @@ New patients and MHWPs can register from the login prompt. They get the next fre
 
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
 
+The resource service can load `resources/meditations.json`, rank catalogue entries by
+keyword, open valid HTTP(S) resource links, and recommend entries by patient
+conditions and recent moods. The patient-menu workflow for selecting and opening
+resources is still to be connected.
+
 ## PHQ-9 and GAD-7 questionnaires
 
 Patients can complete the PHQ-9 and GAD-7 questionnaires from the patient

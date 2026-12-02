@@ -245,8 +245,7 @@ and records, and are blocked from writes by the menu and the service.
 ## Resource service
 
 `ResourceService` in `app/services/resources.py` is a read-only service that
-does not require a session. Its methods are currently interface definitions
-and raise `NotImplementedError`.
+does not require a session.
 
 | Method                             | Return value                   |
 | ---------------------------------- | ------------------------------ |
@@ -258,7 +257,11 @@ and raise `NotImplementedError`.
 The catalogue path points to the resource JSON catalogue
 (`resources/meditations.json`). Search splits the keyword into words, matches
 them against resource titles, tags and descriptions, and ranks resources with
-more matches higher. `open(resource)` opens its URL in the default browser.
+more matches higher. Empty and punctuation-only searches raise
+`ValidationError`. Catalogue read/JSON errors raise `DataFileError`.
+`open(resource)` accepts HTTP(S) URLs and opens them in the default browser;
+invalid URLs raise `ValidationError`, and a failed browser launch raises
+`AppError` with the URL for manual copying.
 Recommendations use recent moods to find relevant tags (for example,
 low-mood or high-mood support); the extension also maps patient conditions
 and moods to tags, ranks by tag overlap, and returns the top three resources.

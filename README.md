@@ -105,6 +105,16 @@ record. Questionnaire definitions and scoring bands are stored in
 `resources/questionnaires.json`. Results are informational and are not a
 diagnosis.
 
+Reliable change compares the earliest and latest saved scores for each
+questionnaire. A decrease of at least 6 points on the PHQ-9 or 4 points on the
+GAD-7 is reported as reliable improvement; an increase of the same size is
+reliable deterioration. Smaller changes are reported as no reliable change.
+At least two scores of the same questionnaire are needed. These reliable change
+indices come from Table 9 (page 55) of the
+[NHS Talking Therapies for anxiety and depression manual, version 8](https://www.england.nhs.uk/publication/the-improving-access-to-psychological-therapies-manual/).
+Because the app does not track treatment episodes, it compares all saved scores
+rather than scores within a specific course of treatment.
+
 ## Reset demo data
 
 ```bash

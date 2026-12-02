@@ -12,6 +12,7 @@ from app.cli.prompts import (
     print_menu,
     show_table,
 )
+from app.cli.assessment_menu import show_reliable_changes
 from app.services.mhwp import MHWPService
 from app.utils.errors import AppError
 
@@ -120,3 +121,4 @@ def _show_record(record: dict) -> None:
             for assessment in assessments
         ],
     )
+    show_reliable_changes(record["reliable_changes"])

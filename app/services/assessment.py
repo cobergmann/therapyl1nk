@@ -42,6 +42,20 @@ class QuestionnaireSet(TypedDict):
     GAD7: Questionnaire
 
 
+class ReliableChangeResult(TypedDict):
+    kind: str
+    first_score: int | None
+    first_taken_at: str | None
+    latest_score: int | None
+    latest_taken_at: str | None
+    change: int | None
+    threshold: int
+    outcome: str
+
+
+RELIABLE_CHANGE_THRESHOLDS = {"PHQ9": 6, "GAD7": 4}
+
+
 def load_questionnaires() -> QuestionnaireSet:
     """Load PHQ-9 and GAD-7 questions and score bands."""
     try:
@@ -118,6 +132,44 @@ def score(kind: str, answers: list[int]) -> tuple[int, str]:
         if band["min"] <= total <= band["max"]:
             return total, band["label"]
     raise DataFileError(f"No score band is defined for {kind} total {total}.")
+
+
+def reliable_changes(
+    assessments: list[Assessment],
+) -> list[ReliableChangeResult]:
+    """Compare the earliest and latest scores for each questionnaire."""
+    results = []
+    for kind, threshold in RELIABLE_CHANGE_THRESHOLDS.items():
+        matching = sorted(
+            (assessment for assessment in assessments if assessment.kind == kind),
+            key=lambda assessment: (assessment.taken_at, assessment.id),
+        )
+        first = matching[0] if len(matching) >= 2 else None
+        latest = matching[-1] if matching else None
+        change = latest.total - first.total if first and latest else None
+
+        if change is None:
+            outcome = f"Need 2 scores ({len(matching)} found)"
+        elif change <= -threshold:
+            outcome = "Reliable improvement"
+        elif change >= threshold:
+            outcome = "Reliable deterioration"
+        else:
+            outcome = "No reliable change"
+
+        results.append(
+            {
+                "kind": kind,
+                "first_score": first.total if first else None,
+                "first_taken_at": first.taken_at if first else None,
+                "latest_score": latest.total if latest else None,
+                "latest_taken_at": latest.taken_at if latest else None,
+                "change": change,
+                "threshold": threshold,
+                "outcome": outcome,
+            }
+        )
+    return results
 
 
 class AssessmentService(BaseService):

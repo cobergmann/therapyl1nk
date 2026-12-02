@@ -236,7 +236,7 @@ session. The menu currently offers:
 | Journal | Lets the patient write a multi-line entry or read saved entries, newest first. An empty composition cancels without saving. |
 | Questionnaires | Lets the patient complete PHQ-9 or GAD-7, see the total and score band, or review their assessment history. |
 | Safety plan | Lets a patient view and update their personal safety-plan steps. |
-| Meditation resources | Lets a patient search the resource catalogue, review matches, and open a selected HTTP(S) resource in the browser. |
+| Meditation resources | Lets a patient search the resource catalogue, review matches in a compact table (titles over 100 characters are shortened), and open a selected HTTP(S) resource in the browser. |
 
 `0` or `q` returns from the current menu/action; from the patient menu this logs
 the patient out and returns to the login prompt. `Back` from an action returns
@@ -259,8 +259,12 @@ does not require a session.
 The catalogue path points to the resource JSON catalogue
 (`resources/meditations.json`). Search splits the keyword into words, matches
 them against resource titles, tags and descriptions, and ranks resources with
-more matches higher. Empty and punctuation-only searches raise
-`ValidationError`. Catalogue read/JSON errors raise `DataFileError`.
+more matches higher. Search text is split into unique, lower-case words.
+Words match at the start of catalogue words, so `breath` matches `breathing`
+but `thing` does not match as a fragment of `breathing`. Resources matching every
+query word are returned before any-word fallback matches. Empty,
+punctuation-only and non-string searches raise `ValidationError`. Catalogue
+read/JSON errors raise `DataFileError`.
 `open(resource)` accepts HTTP(S) URLs and opens them in the default browser;
 invalid URLs raise `ValidationError`, and a failed browser launch raises
 `AppError` with the URL for manual copying.

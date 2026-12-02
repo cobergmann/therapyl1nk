@@ -88,6 +88,13 @@ class TestMeditationSearchMenu(unittest.TestCase):
             patient_menu.run(services)
         self.assertIn("Meditation resources", printed.getvalue())
 
+    def test_long_resource_titles_are_shortened_in_result_tables(self):
+        title = "A" * 120
+        shortened = patient_menu._shorten(title)
+
+        self.assertLessEqual(len(shortened), patient_menu.MAX_TITLE_LENGTH)
+        self.assertTrue(shortened.endswith(patient_menu.TRUNCATION_MARK))
+
 
 if __name__ == "__main__":
     unittest.main()

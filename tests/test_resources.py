@@ -100,6 +100,27 @@ class TestResourceSearch(ResourceServiceTestCase):
     def test_no_match_returns_empty_list(self):
         self.assertEqual(self.service.search("meditation-nothing"), [])
 
+    def test_multi_word_search_prefers_resources_matching_every_word(self):
+        service = self.write_catalog([
+            resource_data(1, "General Anxiety", ["anxiety"], "A calming sleep practice."),
+            resource_data(2, "Anxiety Sleep Practice", ["anxiety", "sleep"], "A focused practice."),
+        ])
+
+        results = service.search("anxiety sleep")
+
+        self.assertEqual([resource.title for resource in results],
+                         ["Anxiety Sleep Practice", "General Anxiety"])
+
+    def test_search_matches_word_prefixes_not_text_fragments(self):
+        service = self.write_catalog([
+            resource_data(1, "Breathing", ["calm"], "A gentle practice."),
+            resource_data(2, "Something Else", ["wellbeing"], "No related text."),
+        ])
+
+        self.assertEqual([resource.title for resource in service.search("breath")],
+                         ["Breathing"])
+        self.assertEqual(service.search("thing"), [])
+
 
 class TestPatientResourceMenu(unittest.TestCase):
     def test_patient_can_find_and_open_catalogue_entry(self):

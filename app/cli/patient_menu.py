@@ -243,6 +243,17 @@ def read_journals_action(s: Services) -> None:
 
 MAX_RESULTS_SHOWN = 10      # search() sorts best first, so cutting the list drops only the weakest
 
+MAX_TITLE_LENGTH = 100       # longest title shown in the table, including the " . . ." ending
+TRUNCATION_MARK = " . . ."
+
+
+def _shorten(text: str, limit: int = MAX_TITLE_LENGTH) -> str:
+    """Truncates a string to the limit, adding " . . ." if it was too long. Strips trailing whitespace."""
+    
+    if len(text) <= limit:
+        return text
+    return text[: limit - len(TRUNCATION_MARK)].rstrip() + TRUNCATION_MARK
+
 def meditation_search_action(s: Services) -> None:
     """Search the meditation catalogue and optionally open a selected resource."""
     if s.resources is None:
@@ -265,7 +276,7 @@ def meditation_search_action(s: Services) -> None:
             continue
 
         shown = results[:MAX_RESULTS_SHOWN]
-        rows = [[number, r.title, r.source, f"{r.minutes} min", r.kind]
+        rows = [[number, _shorten(r.title), r.source, f"{r.minutes} min", r.kind]
              for number, r in enumerate(shown, start=1)]
         show_table(["No.", "Title", "Source", "Length", "Kind"], rows)
 

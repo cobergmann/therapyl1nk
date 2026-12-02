@@ -20,6 +20,7 @@ from app.cli.prompts import (
     warn,
 )
 from app.cli import assessment_menu
+from app.cli import safety_menu
 
 from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
@@ -75,6 +76,7 @@ def run(s: Services) -> None:
             2: ("My mood", mood_menu_action),
             3: ("Journal", journal_menu_action),
             4: ("Questionnaires", questionnaire_menu_action),
+            5: ("My safety plan", safety_plan_menu_action),
             0: ("Log out", None),
         },
         s,
@@ -238,3 +240,7 @@ def read_journals_action(s: Services) -> None:
 
 def questionnaire_menu_action(s: Services) -> None:
     assessment_menu.run(s)
+
+
+def safety_plan_menu_action(s: Services) -> None:
+    safety_menu.run(s)    

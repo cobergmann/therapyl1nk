@@ -9,7 +9,7 @@ import os
 from app.utils.errors import DataFileError, NotFound
 
 # The kinds of records we keep. Each one is a file: data/<name>.json
-COLLECTIONS = ["users", "appointments", "moods", "journals", "assessments", "email_log"]
+COLLECTIONS = ["users", "appointments", "moods", "journals", "assessments", "email_log", "safety_plans"]
 
 
 class Repository:
@@ -109,7 +109,7 @@ class Repository:
         if user is None:
             raise NotFound("That user no longer exists.")
         if user["role"] == "patient":
-            for collection in ["appointments", "moods", "journals", "assessments"]:
+            for collection in ["appointments", "moods", "journals", "assessments", "safety_plans"]:
                 kept = [r for r in self.get_all(collection) if r["patient_id"] != user_id]
                 self._save(collection, kept)
         elif user["role"] == "mhwp":

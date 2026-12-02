@@ -25,8 +25,7 @@ from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
 from app.services.safety import SafetyService
 from app.services.booking import BookingService
-
-# from app.services.resources import ResourceService
+from app.services.resources import DEFAULT_CATALOG_PATH, ResourceService
 
 
 def run(repo: Repository) -> None:
@@ -139,7 +138,11 @@ def build_services(repo: Repository, session: Session) -> Services:
         service.patient = PatientService(repo, session)
         service.assessment = AssessmentService(repo, session)
         service.safety = SafetyService(repo, session)
-        # service.resources = ResourceService(catalog_path) # TODO uncomment once implemented
+        try:
+            service.resources = ResourceService(DEFAULT_CATALOG_PATH)
+        except AppError:
+            # A missing or damaged catalogue must not stop a patient logging in.
+            service.resources = None # the menu then shows "unavailable"
 
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)

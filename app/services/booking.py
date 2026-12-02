@@ -19,7 +19,7 @@ from app.utils.errors import (
 
 from app.services.email import EmailService
 from app.utils.errors import NotFound
-from app.utils.dates import datetime_to_str, datetime_from_str
+from app.utils.dates import datetime_to_str, datetime_from_str, now_str
 
 
 @dataclass
@@ -124,6 +124,7 @@ class BookingService(BaseService):
             mhwp_id=mhwp_id,
             start=datetime_to_str(start),
             end=datetime_to_str(start + timedelta(hours=1)),
+            requested_at=now_str(),
             status="REQUESTED",
         )
 
@@ -154,6 +155,7 @@ class BookingService(BaseService):
             raise InvalidState("This appointment has already been cancelled.")
 
         appointment_data["status"] = "CANCELLED"
+        appointment_data["cancelled_at"] = now_str()
         appointment_data["cancelled_by"] = self.user.id
         appointment_data["reason"] = reason
 
@@ -187,6 +189,7 @@ class BookingService(BaseService):
             raise InvalidState("Only requested appointments can be confirmed.")
 
         appointment_data["status"] = "CONFIRMED"
+        appointment_data["confirmed_at"] = now_str()
         self.repo.update("appointments", appointment_data, actor=self.user)
 
         appointment = Appointment.from_dict(appointment_data)

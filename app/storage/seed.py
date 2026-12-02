@@ -44,18 +44,19 @@ PATIENTS = [
 
 
 def create_demo_data(repo: Repository) -> None:
-    """Add admin, mhwp1-mhwp3 and patient1-patient8 to an empty repository."""
+    """Add demo accounts and mood history without creating audit entries."""
 
     repo.add(
         "users",
-        Admin("admin", "Sam", "Taylor", "admin@example.com").to_dict()
+        Admin("admin", "Sam", "Taylor", "admin@example.com").to_dict(),
+        audit=False,
     )
 
     mhwp_ids = {}
 
     for username, first, last, email, specialisation in MHWPS:
         mhwp = MHWP(username, first, last, email, specialisation)
-        mhwp_ids[username] = repo.add("users", mhwp.to_dict())
+        mhwp_ids[username] = repo.add("users", mhwp.to_dict(), audit=False)
 
     for username, first, last, email, emergency, mhwp_name in PATIENTS:
         mhwp_id = None
@@ -72,7 +73,7 @@ def create_demo_data(repo: Repository) -> None:
             mhwp_id
         )
 
-        repo.add("users", patient.to_dict())
+        repo.add("users", patient.to_dict(), audit=False)
     seed_moods(repo)
 
 
@@ -105,7 +106,7 @@ def seed_moods(repo: Repository) -> None:
             entry = MoodEntry(user["id"], mood_date, level, comment, mood_id=next_id)
             records.append(entry.to_dict())
             next_id += 1
-    repo._save("moods", records)
+    repo._save("moods", records, audit=False)
 
 
 def _mood_levels(username: str) -> list[int]:

@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.models.appointment import Appointment
-from app.models.user import MHWP, Patient
+from app.models.user import MHWP, Patient, User
 from app.storage.repository import Repository
 from app.utils.dates import now_str
 from app.utils.errors import DataFileError, ValidationError
@@ -27,7 +27,7 @@ class EmailService:
         self.config_path = Path(config_path)
         self.outbox_dir = Path(outbox_dir)
 
-    def send(self, to: str, subject: str, body: str) -> str:
+    def send(self, to: str, subject: str, body: str, *, actor: User | None = None) -> str:
         """Return "sent" or "outbox" and append an email log entry."""
         recipient = validate_email(to)
         config = self._load_config()
@@ -57,6 +57,7 @@ class EmailService:
                 "detail": detail,
                 "outbox_file": outbox_file.name if outbox_file else None,
             },
+            actor=actor,
         )
         return status
 
@@ -67,6 +68,8 @@ class EmailService:
         patient: Patient,
         mhwp: MHWP,
         previous_start: str | None = None,
+        *,
+        actor: User | None = None,
     ) -> list[str]:
         """Notify both parties about a confirmed, cancelled or rescheduled appointment."""
         event_text = {
@@ -97,8 +100,8 @@ class EmailService:
         subject = f"TherapyLink appointment {event_text}"
 
         return [
-            self.send(patient.email, subject, body),
-            self.send(mhwp.email, subject, body),
+            self.send(patient.email, subject, body, actor=actor),
+            self.send(mhwp.email, subject, body, actor=actor),
         ]
 
     def _send_smtp(

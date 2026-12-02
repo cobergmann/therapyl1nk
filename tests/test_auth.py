@@ -57,7 +57,7 @@ class TestDemoDataAndLogin(unittest.TestCase):
     def test_demo_data_has_users_and_mood_history(self):
         self.assertEqual(len(self.repo.get_all("users")), 12)
         self.assertEqual(len(self.repo.get_all("moods")), 7 * 30)
-        for collection in ["appointments", "journals", "assessments", "email_log"]:
+        for collection in ["appointments", "journals", "assessments", "email_log", "audit_log"]:
             self.assertEqual(self.repo.get_all(collection), [])
 
     def test_missing_user_fields_raise_a_data_error(self):

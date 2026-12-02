@@ -54,6 +54,10 @@ class BookingNotificationTests(RepoTestCase):
         self.assertEqual(
             self.mhwp_booking.last_notification_statuses, ["outbox", "outbox"]
         )
+        self.assertEqual(
+            [entry["actor"] for entry in self.repo.get_all("audit_log")[-3:]],
+            ["Ben Jones (mhwp1)"] * 3,
+        )
 
     def test_cancellation_by_patient_notifies_both_parties(self):
         appointment = self.create_request()

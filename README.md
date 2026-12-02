@@ -115,13 +115,19 @@ indices come from Table 9 (page 55) of the
 Because the app does not track treatment episodes, it compares all saved scores
 rather than scores within a specific course of treatment.
 
+## Audit log
+
+Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the UTC time, the account responsible, and what changed. Demo data creation is excluded from the log.
+
+The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
+
 ## Reset demo data
 
 ```bash
 python main.py --reset
 ```
 
-This asks for confirmation before deleting saved data and restoring the demo users. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears all collections, including assessments.
+This asks for confirmation before deleting saved data and restoring the demo users. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears the application data and the audit history. The audit log starts empty after the reset.
 
 ## Tests
 
@@ -322,6 +328,7 @@ therapyl1nk/
 └── data/            # JSON files created as records are saved
     ├── appointments.json
     ├── assessments.json
+    ├── audit_log.json
     ├── email_log.json
     ├── journals.json
     ├── moods.json

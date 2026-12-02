@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import json
 import os
 
-from app.utils.errors import DataFileError, NotFound
+from app.storage.audit import AUDIT_LOG, audit_entry, describe_change, user_label
+from app.utils.errors import DataFileError, NotFound, PermissionDenied
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 # The kinds of records we keep. Each one is a file: data/<name>.json
-COLLECTIONS = ["users", "appointments", "moods", "journals", "assessments", "email_log", "safety_plans"]
+COLLECTIONS = [
+    "users", "appointments", "moods", "journals", "assessments", "email_log", "safety_plans", AUDIT_LOG
+]
 
 
 class Repository:
@@ -38,6 +45,8 @@ class Repository:
                                 "Check the file and folder permissions.") from error
         damaged = ("The data file " + collection + ".json is damaged. "
                    "Run 'python main.py --reset' to restore the demo data.")
+        if collection == AUDIT_LOG:
+            damaged = "The audit log is damaged. Restore audit_log.json from a backup."
         if type(records) != list:
             raise DataFileError(damaged)
         seen_ids = set()
@@ -63,7 +72,9 @@ class Repository:
                 matches.append(record)
         return matches
 
-    def add(self, collection: str, record: dict) -> int:
+    def add(
+        self, collection: str, record: dict, *, actor: User | None = None, audit: bool = True
+    ) -> int:
         """Give the record a new id (one more than the biggest id so far), save it, and return the new id."""
         records = self.get_all(collection)
         new_id = 1
@@ -72,26 +83,26 @@ class Repository:
                 new_id = existing["id"] + 1
         record["id"] = new_id
         records.append(record)
-        self._save(collection, records)
+        self._save(collection, records, actor=actor, audit=audit)
         return new_id
 
-    def update(self, collection: str, record: dict) -> None:
+    def update(self, collection: str, record: dict, *, actor: User | None = None) -> None:
         """Replace the saved record that has the same id as record, and save."""
         records = self.get_all(collection)
         for i in range(len(records)):
             if records[i]["id"] == record["id"]:
                 records[i] = record
-                self._save(collection, records)
+                self._save(collection, records, actor=actor)
                 return
         raise NotFound("That record no longer exists.")
 
-    def delete(self, collection: str, record_id: int) -> None:
+    def delete(self, collection: str, record_id: int, *, actor: User | None = None) -> None:
         """Remove the record with this id, and save."""
         records = self.get_all(collection)
         kept = [record for record in records if record["id"] != record_id]
         if len(kept) == len(records):
             raise NotFound("That record no longer exists.")
-        self._save(collection, kept)
+        self._save(collection, kept, actor=actor)
 
     def get_user_by_username(self, username: str) -> dict | None:
         """The user record with this username (capital letters and spaces around it do not matter), or None."""
@@ -103,7 +114,7 @@ class Repository:
                 return user
         return None
 
-    def delete_user_and_records(self, user_id: int) -> None:
+    def delete_user_and_records(self, user_id: int, *, actor: User | None = None) -> None:
         """Delete a user and their records. For a patient: their appointments, moods, journals and assessments. For an MHWP: their appointments, and their patients get mhwp_id None."""
         user = self.get("users", user_id)
         if user is None:
@@ -111,27 +122,85 @@ class Repository:
         if user["role"] == "patient":
             for collection in ["appointments", "moods", "journals", "assessments", "safety_plans"]:
                 kept = [r for r in self.get_all(collection) if r["patient_id"] != user_id]
-                self._save(collection, kept)
+                self._save(collection, kept, actor=actor)
         elif user["role"] == "mhwp":
             kept = [r for r in self.get_all("appointments") if r["mhwp_id"] != user_id]
-            self._save("appointments", kept)
+            self._save("appointments", kept, actor=actor)
             for patient in self.find("users", role="patient", mhwp_id=user_id):
                 patient["mhwp_id"] = None
-                self.update("users", patient)
-        self.delete("users", user_id)
+                self.update("users", patient, actor=actor)
+        self.delete("users", user_id, actor=actor)
 
     def delete_all(self) -> None:
-        """Delete every data file (used by --reset)."""
+        """Remove all saved collections, including the audit log."""
         for collection in COLLECTIONS:
-            path = self._path(collection)
-            try:
-                os.remove(path)
-            except FileNotFoundError:
-                continue
-            except OSError as error:
-                raise DataFileError("Could not delete " + collection + ".json.") from error
+            self._remove_file(collection)
 
-    def _save(self, collection: str, records: list[dict]) -> None:
+    def _remove_file(self, collection: str) -> None:
+        try:
+            os.remove(self._path(collection))
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            raise DataFileError(f"Could not delete {collection}.json.") from error
+
+    def _save(
+        self, collection: str, records: list[dict], *, actor: User | None = None, audit: bool = True
+    ) -> None:
+        """Save changed records and audit them, including bulk changes."""
+        if collection == AUDIT_LOG:
+            raise PermissionDenied("Audit entries are append-only.")
+        if not audit:
+            self._write(collection, records)
+            return
+
+        had_file = os.path.exists(self._path(collection))
+        previous = self.get_all(collection)
+        before = {record["id"]: record for record in previous}
+        after = {record["id"]: record for record in records}
+        changed_ids = [
+            record_id for record_id in dict.fromkeys([*before, *after])
+            if before.get(record_id) != after.get(record_id)
+        ]
+        if not changed_ids:
+            return
+
+        user_records = records if collection == "users" else self.get_all("users")
+        users = {record["id"]: user_label(record) for record in user_records}
+        actor_label = f"{actor.full_name()} ({actor.username})" if actor is not None else "System"
+        entries = []
+        for record_id in changed_ids:
+            operation, description = describe_change(
+                collection, before.get(record_id), after.get(record_id), users
+            )
+            entries.append(audit_entry(actor_label, operation, collection, record_id, description))
+
+        audit_log = self.get_all(AUDIT_LOG)
+        self._write(collection, records)
+        try:
+            self._append_audit(entries, audit_log)
+        except DataFileError as error:
+            try:
+                if had_file:
+                    self._write(collection, previous)
+                else:
+                    self._remove_file(collection)
+            except DataFileError as rollback_error:
+                raise DataFileError(
+                    f"The audit log could not be saved and {collection}.json could not be restored."
+                ) from rollback_error
+            raise DataFileError(
+                "The audit log could not be saved. The existing data was kept."
+            ) from error
+
+    def _append_audit(self, entries: list[dict], log: list[dict]) -> None:
+        next_id = max((entry["id"] for entry in log), default=0) + 1
+        for entry in entries:
+            entry["id"] = next_id
+            next_id += 1
+        self._write(AUDIT_LOG, log + entries)
+
+    def _write(self, collection: str, records: list[dict]) -> None:
         """Write a temporary file, then replace the original after a successful write."""
         path = self._path(collection)
         temporary_path = path + ".tmp"

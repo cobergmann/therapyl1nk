@@ -1,8 +1,9 @@
 from app.services.base import BaseService
 from app.services.auth import Session
+from app.storage.audit import AUDIT_LOG
 from app.storage.repository import Repository
 from app.models.user import Patient, MHWP, User, user_from_dict
-from app.utils.errors import NotFound, ValidationError
+from app.utils.errors import DataFileError, NotFound, ValidationError
 from app.utils.validators import (
     validate_name,
     validate_email,
@@ -58,7 +59,7 @@ class AdminService(BaseService):
             raise NotFound("An MHWP with this ID could not be found.")
         else:
             patient.mhwp_id = mhwp_id
-            self.repo.update("users", patient.to_dict())
+            self.repo.update("users", patient.to_dict(), actor=self.user)
 
         return patient
 
@@ -73,7 +74,7 @@ class AdminService(BaseService):
             if key not in _EDITABLE[user.role]:
                 raise ValidationError(f"{key} is not editable on a {user.role}.")
             setattr(user, key, _VALIDATORS[key](value))
-        self.repo.update("users", user.to_dict())
+        self.repo.update("users", user.to_dict(), actor=self.user)
         return user
 
     def set_disabled(self, user_id: int, disabled: bool) -> User:
@@ -86,7 +87,7 @@ class AdminService(BaseService):
         else:
             user = user_from_dict(result)
         setattr(user, "is_disabled", disabled)
-        self.repo.update("users", user.to_dict())
+        self.repo.update("users", user.to_dict(), actor=self.user)
 
         return user
 
@@ -97,4 +98,14 @@ class AdminService(BaseService):
             raise ValidationError("An admin user cannot be deleted.")
         if result is None or result["role"] not in ("patient", "mhwp"):
             raise NotFound("A patient or MHWP with this ID could not be found.")
-        self.repo.delete_user_and_records(user_id)
+        self.repo.delete_user_and_records(user_id, actor=self.user)
+
+    def audit_history(self) -> list[dict]:
+        """Return saved audit entries, newest first."""
+        self._require_active()
+        entries = self.repo.get_all(AUDIT_LOG)
+        for entry in entries:
+            if any(not isinstance(entry.get(field), str)
+                   for field in ("timestamp", "actor", "description")):
+                raise DataFileError("The audit log contains an invalid entry.")
+        return entries[::-1]

@@ -58,7 +58,7 @@ class MHWPService(BaseService):
 
         patient.conditions = self._validated_conditions(conditions)
 
-        self.repo.update("users", patient.to_dict())
+        self.repo.update("users", patient.to_dict(), actor=self.user)
 
         return patient
 
@@ -77,7 +77,7 @@ class MHWPService(BaseService):
         else:
             patient.conditions = []
 
-        self.repo.update("users", patient.to_dict())
+        self.repo.update("users", patient.to_dict(), actor=self.user)
 
         return patient
 
@@ -112,7 +112,7 @@ class MHWPService(BaseService):
             }
         )
 
-        self.repo.update("users", patient.to_dict())
+        self.repo.update("users", patient.to_dict(), actor=self.user)
 
         return patient
 

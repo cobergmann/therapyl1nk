@@ -49,7 +49,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         for field, value in changes.items():
             setattr(patient, field, value)  #Apply validated changes.
 
-        self.repo.update("users", patient.to_dict()) #Persist. Turn patient obj to dict. Checks and saves updates to user.json atomically.
+        self.repo.update("users", patient.to_dict(), actor=self.user) #Persist. Turn patient obj to dict. Checks and saves updates to user.json atomically.
 
         for field, value in changes.items():
             setattr(self.user, field, value)   #Update in-mem session user.
@@ -81,7 +81,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         if existing is not None: # overwrite=True: change the SAME record (keeps its id, so still one row per day).
             existing.level = level
             existing.comment = comment
-            self.repo.update("moods", existing.to_dict())
+            self.repo.update("moods", existing.to_dict(), actor=self.user)
             # repo.update (storage/repository.py) finds the record by its "id" and rewrites the
             # file atomically. MoodEntry.to_dict() includes the id, so this matches.
             return existing
@@ -92,7 +92,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         
         # repo.add assigns the next id, saves moods.json, and RETURNS that id (not the record).
         # So we store it back on the object before returning.   
-        entry.id = self.repo.add("moods", entry.to_dict())
+        entry.id = self.repo.add("moods", entry.to_dict(), actor=self.user)
         return entry
             
 
@@ -135,7 +135,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         entry = JournalEntry(self.user.id, now_str(), text)
 
         # Always a NEW record: add() assigns the id, saves journals.json, returns the id.
-        entry.id = self.repo.add("journals", entry.to_dict())
+        entry.id = self.repo.add("journals", entry.to_dict(), actor=self.user)
         return entry  
 
     def list_journals(self) -> list[JournalEntry]:

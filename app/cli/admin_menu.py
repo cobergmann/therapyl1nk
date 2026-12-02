@@ -37,6 +37,7 @@ def run(s: Services) -> None:
         3: ("Disable / enable a user", set_disabled_action),
         4: ("Delete a user", delete_action),
         5: ("Summary", action_summary),
+        6: ("Audit log", audit_log_action),
         0: ("Log out", None),
     }
 
@@ -171,6 +172,22 @@ def delete_action(s: Services):
     ok(f"{selected.full_name()} has been deleted.")
     
     
+
+def audit_log_action(s: Services) -> None:
+    entries = s.admin.audit_history()
+    if not entries:
+        info("No audit entries yet.")
+        return
+
+    print("\nAUDIT LOG (UTC, newest first)")
+    page_size = 20
+    for start in range(0, len(entries), page_size):
+        for entry in entries[start:start + page_size]:
+            timestamp = entry["timestamp"].replace("T", " ")
+            print(f"{timestamp} | {entry['actor']} | {entry['description']}")
+        if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
+            return
+
 
 def action_summary(s: Services) -> None:
     """A-e. Print this week's patient, MHWP and booking summary."""

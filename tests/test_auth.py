@@ -11,7 +11,9 @@ from app.storage.repository import Repository
 from app.storage.seed import (
     CANCELLED_APPOINTMENTS,
     CONFIRMED_APPOINTMENTS,
+    HISTORY_WEEKS,
     JOURNALS,
+    RECURRING_APPOINTMENTS,
     REQUESTED_APPOINTMENTS,
     create_demo_data,
 )
@@ -67,7 +69,11 @@ class TestDemoDataAndLogin(unittest.TestCase):
             len(self.repo.get_all("appointments")),
             len(CONFIRMED_APPOINTMENTS)
             + len(CANCELLED_APPOINTMENTS)
-            + len(REQUESTED_APPOINTMENTS),
+            + len(REQUESTED_APPOINTMENTS)
+            + sum(
+                HISTORY_WEEKS // every
+                for _day, _hour, _username, every in RECURRING_APPOINTMENTS
+            ),
         )
         self.assertEqual(
             len(self.repo.get_all("journals")),

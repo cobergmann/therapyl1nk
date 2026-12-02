@@ -15,6 +15,8 @@ from app.utils.errors import (
     InvalidState,
     NotFound,
 )
+from app.utils.dates import datetime_to_str, datetime_from_str
+
 
 class TestBooking(unittest.TestCase):
 
@@ -23,13 +25,8 @@ class TestBooking(unittest.TestCase):
         today = date.today()
         days_until_monday = 7 - today.weekday()
         next_monday = today + timedelta(days=days_until_monday)
-        self.monday = datetime(
-            next_monday.year,
-            next_monday.month,
-            next_monday.day,
-            10
-        )
-        
+        self.monday = datetime(next_monday.year, next_monday.month, next_monday.day, 10)
+
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
 
@@ -39,9 +36,9 @@ class TestBooking(unittest.TestCase):
         appointment = Appointment(
             patient_id=5,
             mhwp_id=2,
-            start=(self.monday - timedelta(days=7)).isoformat(),
-            end=(self.monday - timedelta(days=7) + timedelta(hours=1)).isoformat(),
-            status="REQUESTED"
+            start=datetime_to_str(self.monday - timedelta(days=7)),
+            end=datetime_to_str(self.monday - timedelta(days=7) + timedelta(hours=1)),
+            status="REQUESTED",
         )
         self.repo.add("appointments", appointment.to_dict())
 
@@ -60,13 +57,10 @@ class TestBooking(unittest.TestCase):
 
         monday = self.monday
 
-        appointment = booking.request(
-            session.user.mhwp_id,
-            monday
-        )
-        
+        appointment = booking.request(session.user.mhwp_id, monday)
+
         self.assertEqual(appointment.status, "REQUESTED")
-        self.assertEqual(appointment.start, monday.isoformat())
+        self.assertEqual(appointment.start, datetime_to_str(monday))
 
     def test_request_rejects_overlapping_appointment(self):
         session = AuthService(self.repo).login("patient1", "")
@@ -107,9 +101,7 @@ class TestBooking(unittest.TestCase):
         patient_booking = BookingService(self.repo, patient_session)
 
         monday = self.monday
-        appointment = patient_booking.request(
-            patient_session.user.mhwp_id, monday
-        )
+        appointment = patient_booking.request(patient_session.user.mhwp_id, monday)
 
         mhwp_session = AuthService(self.repo).login("mhwp1", "")
         mhwp_booking = BookingService(self.repo, mhwp_session)
@@ -122,9 +114,7 @@ class TestBooking(unittest.TestCase):
         patient_booking = BookingService(self.repo, patient_session)
 
         monday = self.monday
-        appointment = patient_booking.request(
-            patient_session.user.mhwp_id, monday
-        )
+        appointment = patient_booking.request(patient_session.user.mhwp_id, monday)
 
         wrong_session = AuthService(self.repo).login("mhwp2", "")
         wrong_booking = BookingService(self.repo, wrong_session)
@@ -137,9 +127,7 @@ class TestBooking(unittest.TestCase):
         patient_booking = BookingService(self.repo, patient_session)
 
         monday = self.monday
-        appointment = patient_booking.request(
-            patient_session.user.mhwp_id, monday
-        )
+        appointment = patient_booking.request(patient_session.user.mhwp_id, monday)
 
         mhwp_session = AuthService(self.repo).login("mhwp1", "")
         mhwp_booking = BookingService(self.repo, mhwp_session)
@@ -165,7 +153,7 @@ class TestBooking(unittest.TestCase):
         rescheduled = booking.reschedule(appointment.id, new_time)
 
         self.assertEqual(rescheduled.status, "REQUESTED")
-        self.assertEqual(rescheduled.start, new_time.isoformat())
+        self.assertEqual(rescheduled.start, datetime_to_str(new_time))
 
         old_data = self.repo.get("appointments", appointment.id)
         self.assertEqual(old_data["status"], "CANCELLED")
@@ -208,9 +196,7 @@ class TestBooking(unittest.TestCase):
         monday = self.monday
         appointment = booking.request(session.user.mhwp_id, monday)
 
-        slots = booking.week_slots(
-            session.user.mhwp_id, monday.date()
-        )
+        slots = booking.week_slots(session.user.mhwp_id, monday.date())
 
         self.assertEqual(len(slots), 40)
 
@@ -219,10 +205,7 @@ class TestBooking(unittest.TestCase):
         self.assertEqual(matching[0].status, "requested")
 
         upcoming = booking.upcoming(within_hours=24 * 365)
-        self.assertTrue(
-            any(item.id == appointment.id for item in upcoming)
-        )
-
+        self.assertTrue(any(item.id == appointment.id for item in upcoming))
 
     def test_nonexistent_appointment(self):
         patient = AuthService(self.repo).login("patient1", "")
@@ -268,10 +251,7 @@ class TestBooking(unittest.TestCase):
         patient = AuthService(self.repo).login("patient1", "")
         booking = BookingService(self.repo, patient)
 
-        appointment = booking.request(
-            patient.user.mhwp_id,
-            self.monday
-        )
+        appointment = booking.request(patient.user.mhwp_id, self.monday)
 
         patient_list = booking.for_patient(patient.user.id)
         self.assertTrue(any(a.id == appointment.id for a in patient_list))
@@ -306,4 +286,4 @@ class TestBooking(unittest.TestCase):
         saved = self.repo.get("appointments", original.id)
 
         self.assertEqual(saved["status"], "REQUESTED")
-        self.assertEqual(saved["start"], original_start.isoformat())
+        self.assertEqual(saved["start"], datetime_to_str(original_start))

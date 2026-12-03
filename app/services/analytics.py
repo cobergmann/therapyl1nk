@@ -1,4 +1,4 @@
-"""P5: mood statistics, the MHWP dashboard and the admin summary."""
+"""Mood statistics, the MHWP dashboard and the admin summary."""
 
 from __future__ import annotations
 
@@ -288,38 +288,136 @@ class AnalyticsService(BaseService):
         ))
         return rows
 
-    def admin_summary(self) -> dict:
-        """A-e. Patient and MHWP counts, plus confirmed bookings for each MHWP this week.
+    def user_statistics(self) -> dict:
+        """This function provides current user statistics.
 
-        Keys: patients, mhwps, unallocated, disabled, week_start, per_mhwp.
-        Each per_mhwp item is name, patients, confirmed_this_week.
-        week_start is the Monday. Confirmed bookings are counted through Sunday.
+        Statistics include the following:
+        - Count of patients
+        - Count of MHWPs
+        - Count of unallocated patients
+        - Count of disabled users
+
+        Returns:
+            A dict containing user statistics with {name: statistic}.
         """
         users = self.repo.get_all("users")
         patients = [user for user in users if user.get("role") == "patient"]
         mhwps = [user for user in users if user.get("role") == "mhwp"]
         mhwps.sort(key=lambda user: user.get("username", ""))
-        week_start, week_end = _this_week()
-        per_mhwp = []
-        for mhwp in mhwps:
-            confirmed = 0
-            for appointment in self.repo.find("appointments", mhwp_id=mhwp["id"], status="CONFIRMED"):
-                start = _parse_datetime(appointment.get("start"))
-                if start is not None and week_start <= start.date() <= week_end:
-                    confirmed += 1
-            per_mhwp.append({
-                "name": (mhwp.get("first_name", "") + " " + mhwp.get("last_name", "")).strip(),
-                "patients": len([patient for patient in patients if patient.get("mhwp_id") == mhwp["id"]]),
-                "confirmed_this_week": confirmed,
-            })
         return {
             "patients": len(patients),
             "mhwps": len(mhwps),
-            "unallocated": len([patient for patient in patients if patient.get("mhwp_id") is None]),
+            "unallocated": len(
+                [patient for patient in patients if patient.get("mhwp_id") is None]
+            ),
             "disabled": len([user for user in users if user.get("is_disabled")]),
-            "week_start": week_start,
-            "per_mhwp": per_mhwp,
         }
+
+    def allocation_statistics(self) -> list[dict]:
+        """This function provides current allocation statistics.
+
+        Statistics include the following:
+        - Count of patients
+        - An overload factor that compares an MHWP's patient load with the average
+
+        Returns:
+            A list of dicts containing the allocation statistics per MHWP.
+        """
+        users = self.repo.get_all("users")
+        patients = [user for user in users if user.get("role") == "patient"]
+        mhwps = [user for user in users if user.get("role") == "mhwp"]
+
+        per_mhwp = []
+        for mhwp in mhwps:
+            per_mhwp.append(
+                {
+                    "name": (
+                        mhwp.get("first_name", "") + " " + mhwp.get("last_name", "")
+                    ).strip(),
+                    "patients": len(
+                        [
+                            patient
+                            for patient in patients
+                            if patient.get("mhwp_id") == mhwp["id"]
+                        ]
+                    ),
+                    "disabled": mhwp.get("is_disabled"),
+                }
+            )
+
+        # The mean covers only the MHWPs who can take work, so a disabled
+        # colleague neither lowers the bar nor is measured against it.
+        active = [mhwp for mhwp in per_mhwp if not mhwp["disabled"]]
+        average_caseload = (
+            sum(mhwp["patients"] for mhwp in active) / len(active) if active else 0
+        )
+        for mhwp in per_mhwp:
+            mhwp["overload_factor"] = (
+                mhwp["patients"] / average_caseload if average_caseload else None
+            )
+        per_mhwp.sort(key=lambda mhwp: mhwp.get("patients"), reverse=True)
+
+        return per_mhwp
+
+    def booking_statistics(self) -> list[dict]:
+        """This function provides booking statistics.
+
+        Statistics include the following:
+        - How many bookings have been confirmed this week
+        - How many bookings have been confirmed all time
+        - How many bookings have been confirmed within 24h
+
+        Returns:
+            A list of dicts containing the booking statistics per MHWP.
+        """
+        users = self.repo.get_all("users")
+        mhwps = [user for user in users if user.get("role") == "mhwp"]
+
+        per_mhwp = []
+        for mhwp in mhwps:
+            confirmed_appointments = self.repo.find(
+                "appointments", mhwp_id=mhwp["id"], status="CONFIRMED"
+            )
+            total_appointments = len(confirmed_appointments)
+            confirmed_within_a_day = 0
+            confirmed_this_week = 0
+            timed_appointments = 0
+            if confirmed_appointments:
+                start_of_week, end_of_week = _this_week(date.today())
+                for appointment in confirmed_appointments:
+                    requested_at = _parse_datetime(appointment.get("requested_at"))
+                    confirmed_at = _parse_datetime(appointment.get("confirmed_at"))
+                    appointment_start = _parse_datetime(appointment.get("start"))
+
+                    # A record saved without the timestamps is left out of the wait
+                    # figure rather than counted as an instant confirmation.
+                    if requested_at is not None and confirmed_at is not None:
+                        timed_appointments += 1
+                        if confirmed_at - requested_at <= timedelta(hours=24):
+                            confirmed_within_a_day += 1
+
+                    if (
+                        appointment_start is not None
+                        and start_of_week <= appointment_start.date() <= end_of_week
+                    ):
+                        confirmed_this_week += 1
+
+            per_mhwp.append(
+                {
+                    "name": (
+                        mhwp.get("first_name", "") + " " + mhwp.get("last_name", "")
+                    ).strip(),
+                    "confirmed_this_week": confirmed_this_week,
+                    "confirmed_all_time": total_appointments,
+                    "confirmed_within_a_day": (
+                        confirmed_within_a_day / timed_appointments
+                        if timed_appointments
+                        else None
+                    ),
+                }
+            )
+
+        return per_mhwp
 
     def alerts(self, mhwp_id: int) -> list[str]:
         """Patients whose low-mood streak has reached LOW_STREAK_DAYS.
@@ -384,7 +482,10 @@ class AnalyticsService(BaseService):
 
     def patient_moods(self, patient_id: int) -> list[MoodEntry]:
         """This patient's moods, oldest first."""
-        moods = [MoodEntry.from_dict(record) for record in self.repo.find("moods", patient_id=patient_id)]
+        moods = [
+            MoodEntry.from_dict(record)
+            for record in self.repo.find("moods", patient_id=patient_id)
+        ]
         moods.sort(key=lambda mood: mood.date)
         return moods
 

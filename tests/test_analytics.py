@@ -378,9 +378,13 @@ class TestMhwpMenu(RepoTestCase):
         service = cli_app.build_services(self.repo, session)
         output = io.StringIO()
 
-        # admin menu 5, then user statistics, allocations, bookings, back, log out
+        # admin menu 5, then each view in turn, each followed by the pause,
+        # then back and log out
         with (
-            mock.patch("builtins.input", side_effect=["5", "1", "2", "3", "0", "0"]),
+            mock.patch(
+                "builtins.input",
+                side_effect=["5", "1", "", "2", "", "3", "", "0", "0"],
+            ),
             redirect_stdout(output),
         ):
             run_admin_menu(service)

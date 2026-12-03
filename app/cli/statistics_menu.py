@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.cli.patient_menu import _menu_loop  # TODO promote to prompts.py
-from app.cli.prompts import info
+from app.cli.prompts import info, pause
 from app.utils.constants import CASELOAD_OVERLOAD_FACTOR
 from app.utils.dates import today_str
 
@@ -51,6 +51,7 @@ def user_statistics_action(s: Services) -> None:
             for key, value in statistics.items()
         )
     )
+    pause()
 
 
 def allocation_statistics_action(s: Services) -> None:
@@ -64,6 +65,7 @@ def allocation_statistics_action(s: Services) -> None:
 
     if not allocations:
         info("There are no MHWPs to report on yet.")
+        pause()
         return
 
     rows = []
@@ -90,6 +92,8 @@ def allocation_statistics_action(s: Services) -> None:
             "across the active MHWPs"
         )
 
+    pause()
+
 
 def booking_statistics_action(s: Services) -> None:
     """Print confirmed bookings per MHWP for this week and all time."""
@@ -102,6 +106,7 @@ def booking_statistics_action(s: Services) -> None:
 
     if not bookings:
         info("There are no MHWPs to report on yet.")
+        pause()
         return
 
     rows = []
@@ -117,6 +122,7 @@ def booking_statistics_action(s: Services) -> None:
 
     print(f"\nConfirmed bookings (as of {today_str()}):")
     _print_table(["MHWP", "This week", "All time", "Within 24h"], rows)
+    pause()
 
 
 def _analytics(s: Services):
@@ -125,6 +131,7 @@ def _analytics(s: Services):
 
     if analytics is None:
         info("Service statistics are unavailable.")
+        pause()
 
     return analytics
 

@@ -26,6 +26,9 @@ from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), e
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
 from app.utils.errors import AlreadyExists, AppError
 
+from app.cli.calendar_view import show_week
+from datetime import date, timedelta
+
 
 
 if TYPE_CHECKING:
@@ -78,10 +81,19 @@ def run(s: Services) -> None:
             4: ("Questionnaires", questionnaire_menu_action),
             5: ("My safety plan", safety_plan_menu_action),
             6: ("Meditation resources", resources_menu_action),
+            7: ("Appointments", appointments_menu_action),
             0: ("Log out", None),
-        },
-        s,
-    )
+    },
+    s,
+)
+
+def safety_plan_menu_action(s: Services) -> None:
+    safety_menu.run(s)
+
+
+def resources_menu_action(s: Services) -> None:
+    """Compatibility name used by the patient menu."""
+    meditation_search_action(s)
 
 #helpers
 def _mood_label( level: int) -> str:
@@ -318,3 +330,21 @@ def safety_plan_menu_action(s: Services) -> None:
 def resources_menu_action(s: Services) -> None:
     """Compatibility name used by the patient menu."""
     meditation_search_action(s)
+
+
+# ------------------------------------------------------------
+# 6. Appointments — BookingService
+
+
+def appointments_menu_action(s: Services) -> None:
+    _menu_loop(
+        "APPOINTMENTS",
+        {
+            1: ("Book an appointment", book_appointment_action),
+            2: ("View my appointments", list_appointments_action),
+            3: ("Reschedule an appointment", reschedule_action),
+            4: ("Cancel an appointment", cancel_appointment_action),
+            0: ("Back", None),
+        },
+        s,
+    )

@@ -1,5 +1,6 @@
 from datetime import datetime, date, time, timedelta
 from app.services.booking import BookingService, Slot
+from app.cli import prompts
 
 
 def show_week(booking: BookingService, mhwp_id: int, week_start: date):
@@ -45,7 +46,7 @@ def render_week(slots: list[Slot], week_start: date) -> str:
     for hour in range (9,17):
         x = (hour - 9)
         
-        calendar += f"{hour}:00  "
+        calendar += f"{hour:02d}:00  "
 
         for day in range (5):
             calendar += f"[ {symbols[x]} ]  "
@@ -56,16 +57,26 @@ def render_week(slots: list[Slot], week_start: date) -> str:
     return title + calendar
 
 
+
 def pick_slot(slots: list[Slot], week_start: date):
     while True:
-        user_date = input(
-            "Enter appointment date (DD.MM.YYYY), N = Next week, P = Previous week, Q = Back: "
-        ).strip()
+        try:
+            user_date = prompts.ask_text(
+                "Enter appointment date (DD.MM.YYYY), "
+                "N = Next week, P = Previous week, Q = Back: "
+            ).strip()
+        except prompts.Back:
+            return "Q"
 
         if user_date.upper() in ("N", "P", "Q"):
             return user_date.upper()
 
-        user_hour = input("Enter appointment hour (9-16): ")
+        try:
+            user_hour = prompts.ask_text(
+                "Enter appointment hour (9-16, q to go back): "
+            ).strip()
+        except prompts.Back:
+            return "Q"
 
         try:
             user_datetime = datetime.strptime(

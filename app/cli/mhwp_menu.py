@@ -1,12 +1,13 @@
-"""P5: the MHWP menu. Dashboard and charts are wired; the other options are not P5."""
-
 from __future__ import annotations
 
+"""P5: the MHWP menu. Dashboard and charts are wired; the other options are not P5."""
+
 import webbrowser
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from pathlib import Path
 
 from app.cli import prompts
+from app.cli.calendar_view import render_week
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.cli import records_menu
 from app.services.auth import Session
@@ -43,14 +44,80 @@ def run(session: Session, s: Services) -> None:
             prompts.fail(str(error))
 
 
+
+
 def action_calendar(session: Session, s: Services) -> None:
-    """M-a. Week view of requested and confirmed appointments."""
-    prompts.info("coming soon")
+    """M-a. Show the MHWP's weekly calendar."""
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+
+    while True:
+        slots = s.booking.week_slots(session.user.id, week_start)
+
+        print(render_week(slots, week_start))
+        print("R = Requested | C = Confirmed | P = Past | - = Free")
+
+        try:
+            choice = prompts.ask_text(
+                "N = Next week, P = Previous week, Q = Back: "
+            ).strip().upper()
+        except prompts.Back:
+            return
+
+        if choice == "N":
+            week_start += timedelta(days=7)
+        elif choice == "P":
+            week_start -= timedelta(days=7)
+        elif choice == "Q":
+            return
+        else:
+            prompts.warn("Please choose N, P or Q.")
 
 
 def action_requests(session: Session, s: Services) -> None:
-    """M-b. Confirm or cancel a patient's request."""
-    prompts.info("coming soon")
+    """M-b. Confirm or cancel pending appointment requests."""
+    while True:
+        pending = s.booking.pending_for_mhwp(session.user.id)
+
+        if not pending:
+            prompts.info("No pending appointment requests.")
+            return
+
+        print("\nPENDING APPOINTMENT REQUESTS")
+
+        for i, appointment in enumerate(pending, start=1):
+            print(
+                f"{i}. Patient #{appointment.patient_id} "
+                f"| {appointment.start} "
+                f"| {appointment.status}"
+            )
+
+        choice = prompts.ask_int(
+            f"Select request [1-{len(pending)}, q to go back]: ",
+            1,
+            len(pending),
+        )
+
+        appointment = pending[choice - 1]
+
+        print("\n1. Confirm appointment")
+        print("2. Cancel appointment")
+        print("0. Back")
+
+        action = prompts.ask_int("Choose [0-2]: ", 0, 2)
+
+        if action == 0:
+            continue
+
+        if action == 1:
+            result = s.booking.confirm(appointment.id)
+            prompts.ok(f"Appointment #{result.id} confirmed.")
+
+        elif action == 2:
+            if prompts.ask_yes_no("Cancel this request? [y/N]: "):
+                result = s.booking.cancel(appointment.id)
+                prompts.ok(f"Appointment #{result.id} cancelled.")
+
 
 
 def action_records(session: Session, s: Services) -> None:

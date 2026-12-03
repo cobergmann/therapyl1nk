@@ -261,10 +261,11 @@ The catalogue path points to the resource JSON catalogue
 them against resource titles, tags and descriptions, and ranks resources with
 more matches higher. Search text is split into unique, lower-case words.
 Words match at the start of catalogue words, so `breath` matches `breathing`
-but `thing` does not match as a fragment of `breathing`. Resources matching every
-query word are returned before any-word fallback matches. Empty,
-punctuation-only and non-string searches raise `ValidationError`. Catalogue
-read/JSON errors raise `DataFileError`.
+but `thing` does not match as a fragment of `breathing`. If any resources match
+every query word, only those full matches are returned. Otherwise, matching
+resources are ranked first by the number of query words matched, then by match
+points, title and ID. Empty, punctuation-only and non-string searches raise
+`ValidationError`. Catalogue read/JSON errors raise `DataFileError`.
 `open(resource)` accepts HTTP(S) URLs and opens them in the default browser;
 invalid URLs raise `ValidationError`, and a failed browser launch raises
 `AppError` with the URL for manual copying.

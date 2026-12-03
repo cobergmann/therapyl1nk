@@ -120,7 +120,9 @@ class ResourceService:
         full_matches = [item for item in scored if item[1] == len(words)]
         chosen = full_matches or scored
 
-        chosen.sort(key=lambda item: (-item[0], item[2].title.lower(), item[2].id or 0))
+        # Most matching words first, then most points, then alphabetical. Putting the word count
+        # first means a resource matching two words always beats one matching a single word.
+        chosen.sort(key=lambda item: (-item[1], -item[0], item[2].title.lower(), item[2].id or 0))
         return [resource for _score, _matched, resource in chosen]
 
     @staticmethod

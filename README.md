@@ -93,9 +93,10 @@ The MHWP patient-record workflow is available from the MHWP menu. Practitioners 
 
 The resource service can load `resources/meditations.json`, rank catalogue entries by
 keyword, and open valid HTTP(S) resource links. Searches match word prefixes in
-titles, tags and descriptions, prioritise resources that match every query word,
-and fall back to resources that match at least one word. Patients can search and
-select resources from the patient menu. Recommendations based on patient
+titles, tags and descriptions. If any resources match every query word, only
+those full matches are returned. Otherwise, fallback results are ordered by
+number of query words matched, then match points. Patients can search and select
+resources from the patient menu. Recommendations based on patient
 conditions and recent moods are not yet implemented. Search-result tables
 shorten titles longer than 100 characters while preserving the full title
 when a resource is selected.

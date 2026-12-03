@@ -28,9 +28,10 @@ from app.utils.errors import AppError
 from app.utils.constants import MAX_LEN_SPECIALISATION
 from app.utils.dates import human
 
+from app.cli import statistics_menu
+
 if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
-
 
 
 def run(s: Services) -> None:
@@ -39,11 +40,10 @@ def run(s: Services) -> None:
         2: ("Edit a user", edit_user_action),
         3: ("Disable / enable a user", set_disabled_action),
         4: ("Delete a user", delete_action),
-        5: ("Summary", action_summary),
+        5: ("Service statistics", statistics_menu.run),
         6: ("Audit log", audit_log_action),
         0: ("Log out", None),
     }
-
 
     while True:
         print_menu(
@@ -159,19 +159,23 @@ def delete_action(s: Services):
     users = s.admin.list_patients() + s.admin.list_mhwps()
     selected_index = ask_choice(
         f"Which user? [1-{len(users)}, 0 to go back]: ",
-        [f"{user.username} {user.first_name} {user.last_name} ({user.role})" for user in users],
+        [
+            f"{user.username} {user.first_name} {user.last_name} ({user.role})"
+            for user in users
+        ],
     )
     selected = users[selected_index]
     if selected.role == "mhwp":
-        warn("Their appointments will be deleted and their patients will become unallocated.")
+        warn(
+            "Their appointments will be deleted and their patients will become unallocated."
+        )
     else:
         warn("Their appointments, moods, journals and assessments will be deleted.")
     if not ask_yes_no(f"Delete {selected.full_name()}? This cannot be undone. [y/N]: "):
         return
     s.admin.delete_user(selected.id)
     ok(f"{selected.full_name()} has been deleted.")
-    
-    
+
 
 def audit_log_action(s: Services) -> None:
     entries = s.admin.audit_history()
@@ -225,4 +229,3 @@ def _print_summary(summary: dict) -> None:
             f"{row['patients']:<10} "
             f"{row['confirmed_this_week']}"
         )
-

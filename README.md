@@ -78,14 +78,15 @@ fails, it writes `.eml` files to `outbox/` and records the delivery status in
 instead of silently treated as a successful send or saved to the outbox. An
 outbox file is saved, not delivered; open it and send it manually if needed.
 The outbox and email log may contain recipients' email addresses and are
-excluded from Git. Patient and MHWP menus still need to be connected to the
-booking service.
+excluded from Git. The booking service is integrated into both the patient and MHWP menus, with email notifications triggered automatically by the relevant appointment actions.
 
 ## Current functionality
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal and questionnaire features. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal, questionnaire and appointment management features. The MHWP menu provides the dashboard, patient-record workflow, calendar view and appointment management features. Logging out returns to the login prompt, so another user can sign in without restarting.
+
+The booking service is fully integrated into the patient and MHWP menus. Patients can view their assigned MHWP's availability through a text-based weekly calendar, request appointments and manage existing bookings. MHWPs can navigate their weekly calendar, view requested and confirmed appointments, and confirm or cancel bookings. The booking service validates appointment requests, prevents conflicting bookings and manages appointment status changes. Email notifications are generated for both parties when appointments are confirmed, cancelled or rescheduled. Appointment data is stored in `data/appointments.json` and persists across sessions.
 
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
@@ -182,13 +183,13 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 #### (b) The patient
 
-- [ ] **a.** Edits their own personal information. This includes name, email, and emergency contact email.
+- [x] **a.** Edits their own personal information. This includes name, email, and emergency contact email.
 
   <sub>**Plan:** Name, email, emergency contact email; format checks; cannot change username or role</sub>
 
   <sub>**Code:** [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
-- [ ] **b.** Describe their mood of the day using a colour code and add comments. Refer to Figure 1.
+- [x] **b.** Describe their mood of the day using a colour code and add comments. Refer to Figure 1.
 
   <sub>**Plan:** Level 1–6, comment optional; one entry per day, asks before overwriting; shows colour name and number</sub>
 
@@ -206,13 +207,13 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/models/resource.py`](app/models/resource.py), [`app/services/resources.py`](app/services/resources.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
-- [ ] **e.** Book/cancel an appointment with their MHWP. The selection should be done on the MHWP’s calendar (either text-based if you are using a command line application or on a calendar widget if using a graphical user interface). The booking needs to be confirmed by the MHWP.
+- [x] **e.** Book/cancel an appointment with their MHWP. The selection should be done on the MHWP’s calendar (either text-based if you are using a command line application or on a calendar widget if using a graphical user interface). The booking needs to be confirmed by the MHWP.
 
   <sub>**Plan:** Only with their own MHWP; only future, in-hours, free slots; cancelling asks for confirmation</sub>
 
   <sub>**Code:** [`app/models/appointment.py`](app/models/appointment.py), [`app/services/booking.py`](app/services/booking.py), [`app/cli/calendar_view.py`](app/cli/calendar_view.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
-- [ ] **f.** Receive an email for every booking confirmation by the MHWP or cancellation (either done by the patient or the MHWP).
+- [x] **f.** Receive an email for every booking confirmation by the MHWP or cancellation (either done by the patient or the MHWP).
 
   <sub>**Plan:** Sent on confirmation and on cancellation by either side; real email or written to outbox with a message</sub>
 
@@ -220,13 +221,13 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 #### (c) The MHWP
 
-- [ ] **a.** Displays his/her calendar with requested and confirmed appointments.
+- [x] **a.** Displays his/her calendar with requested and confirmed appointments.
 
   <sub>**Plan:** Week view; requested and confirmed shown differently; can move to the next week</sub>
 
   <sub>**Code:** [`app/services/booking.py`](app/services/booking.py), [`app/cli/calendar_view.py`](app/cli/calendar_view.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
 
-- [ ] **b.** Confirm or cancel an appointment made by a patient (email sent to both his/her and the patient email addresses).
+- [x] **b.** Confirm or cancel an appointment made by a patient (email sent to both his/her and the patient email addresses).
 
   <sub>**Plan:** Only valid state changes allowed; email to both sides; optional cancellation reason</sub>
 

@@ -236,6 +236,28 @@ class TestAnalyticsPlaceholders(RepoTestCase):
             "taken_at": taken_at,
         })
 
+    def test_seeded_appointments_carry_the_right_timestamps(self):
+        appointments = self.repo.get_all("appointments")
+        self.assertTrue(appointments)
+
+        for appointment in appointments:
+            with self.subTest(appointment_id=appointment["id"]):
+                self.assertIsNotNone(appointment["requested_at"])
+
+                if appointment["status"] == "CONFIRMED":
+                    self.assertIsNotNone(appointment["confirmed_at"])
+                    self.assertIsNone(appointment["cancelled_at"])
+
+                if appointment["status"] == "CANCELLED":
+                    self.assertIsNotNone(appointment["cancelled_at"])
+                    self.assertIsNotNone(
+                        self.repo.get("users", appointment["cancelled_by"])
+                    )
+                    self.assertNotEqual(appointment["reason"], "")
+
+                if appointment["status"] == "REQUESTED":
+                    self.assertIsNone(appointment["confirmed_at"])
+
     def test_seed_covers_allocated_patients_and_leaves_hugo_blank(self):
         moods = self.repo.get_all("moods")
         self.assertEqual(len(moods), len(MOOD_USERNAMES) * MOOD_DAYS)

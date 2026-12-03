@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from app.storage.repository import Repository
 from app.storage.seed import create_demo_data
@@ -41,6 +42,59 @@ class TestBooking(unittest.TestCase):
             status="REQUESTED",
         )
         self.repo.add("appointments", appointment.to_dict())
+
+    def test_request_saves_requested_at(self):
+        session = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, session)
+
+        appointment = booking.request(session.user.mhwp_id, self.monday)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertIsNotNone(saved["requested_at"])
+        self.assertIsNone(saved["confirmed_at"])
+        self.assertIsNone(saved["cancelled_at"])
+
+    def test_confirm_saves_confirmed_at_and_keeps_requested_at(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        appointment = BookingService(self.repo, patient).request(
+            patient.user.mhwp_id, self.monday
+        )
+        requested_at = self.repo.get("appointments", appointment.id)["requested_at"]
+
+        mhwp = AuthService(self.repo).login("mhwp1", "")
+        BookingService(self.repo, mhwp).confirm(appointment.id)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertIsNotNone(saved["confirmed_at"])
+        self.assertEqual(saved["requested_at"], requested_at)
+
+    def test_cancel_saves_cancelled_at_and_who_cancelled(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, patient)
+        appointment = booking.request(patient.user.mhwp_id, self.monday)
+
+        booking.cancel(appointment.id, "Double booked")
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertIsNotNone(saved["cancelled_at"])
+        self.assertEqual(saved["cancelled_by"], patient.user.id)
+        self.assertIsNone(saved["confirmed_at"])
+
+    def test_reschedule_stamps_a_new_requested_at(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, patient)
+        original = booking.request(patient.user.mhwp_id, self.monday)
+
+        # now_str() only goes to the minute, so a fresh stamp would otherwise be
+        # indistinguishable from the original one.
+        with patch("app.services.booking.now_str", return_value="2026-12-24T09:00"):
+            moved = booking.reschedule(original.id, self.monday + timedelta(hours=1))
+
+        old = self.repo.get("appointments", original.id)
+        new = self.repo.get("appointments", moved.id)
+        self.assertEqual(new["requested_at"], "2026-12-24T09:00")
+        self.assertEqual(old["cancelled_at"], "2026-12-24T09:00")
+        self.assertIsNone(new["confirmed_at"])
 
     def test_request_rejects_weekends(self):
         session = AuthService(self.repo).login("patient1", "")

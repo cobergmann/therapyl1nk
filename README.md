@@ -92,9 +92,14 @@ New patients and MHWPs can register from the login prompt. They get the next fre
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
 
 The resource service can load `resources/meditations.json`, rank catalogue entries by
-keyword, open valid HTTP(S) resource links, and recommend entries by patient
-conditions and recent moods. The patient-menu workflow for selecting and opening
-resources is still to be connected.
+keyword, and open valid HTTP(S) resource links. Searches match word prefixes in
+titles, tags and descriptions. If any resources match every query word, only
+those full matches are returned. Otherwise, fallback results are ordered by
+number of query words matched, then match points. Patients can search and select
+resources from the patient menu. Recommendations based on patient
+conditions and recent moods are not yet implemented. Search-result tables
+shorten titles longer than 100 characters while preserving the full title
+when a resource is selected.
 
 ## PHQ-9 and GAD-7 questionnaires
 
@@ -195,7 +200,7 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/models/journal.py`](app/models/journal.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
-- [ ] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
+- [x] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
 
   <sub>**Plan:** Keyword search; a helpful message when nothing matches; opens the chosen item in the browser; shows the source</sub>
 

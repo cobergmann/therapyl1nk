@@ -1,13 +1,17 @@
 import json
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from app.cli import patient_menu
 from app.models.mood import MoodEntry
 from app.models.resource import Resource
 from app.models.user import Patient
-from app.services.resources import ResourceService
+from app.services.resources import DEFAULT_CATALOG_PATH, ResourceService
 from app.utils.errors import AppError, DataFileError, ValidationError
 
 
@@ -95,6 +99,51 @@ class TestResourceSearch(ResourceServiceTestCase):
 
     def test_no_match_returns_empty_list(self):
         self.assertEqual(self.service.search("meditation-nothing"), [])
+
+    def test_multi_word_search_prefers_resources_matching_every_word(self):
+        service = self.write_catalog([
+            resource_data(1, "General Anxiety", ["anxiety"], "A calming sleep practice."),
+            resource_data(2, "Anxiety Sleep Practice", ["anxiety", "sleep"], "A focused practice."),
+        ])
+
+        results = service.search("anxiety sleep")
+
+        self.assertEqual([resource.title for resource in results],
+                         ["Anxiety Sleep Practice", "General Anxiety"])
+
+    def test_search_matches_word_prefixes_not_text_fragments(self):
+        service = self.write_catalog([
+            resource_data(1, "Breathing", ["calm"], "A gentle practice."),
+            resource_data(2, "Something Else", ["wellbeing"], "No related text."),
+        ])
+
+        self.assertEqual([resource.title for resource in service.search("breath")],
+                         ["Breathing"])
+        self.assertEqual(service.search("thing"), [])
+
+
+class TestPatientResourceMenu(unittest.TestCase):
+    def test_patient_can_find_and_open_catalogue_entry(self):
+        service = ResourceService(DEFAULT_CATALOG_PATH)
+        services = SimpleNamespace(
+            patient=SimpleNamespace(user=SimpleNamespace(is_disabled=False)),
+            resources=service,
+        )
+        output = io.StringIO()
+
+        with (
+            patch("builtins.input", side_effect=["6", "transformational", "1", "y", "0"]),
+            patch("app.services.resources.webbrowser.open", return_value=True) as browser,
+            redirect_stdout(output),
+        ):
+            patient_menu.run(services)
+
+        self.assertIn("Meditation resources", output.getvalue())
+        self.assertIn("Let Go Of Eating Disorder Behaviors", output.getvalue())
+        browser.assert_called_once_with(
+            "https://insighttimer.com/katenoel/guided-meditations/"
+            "let-go-of-eating-disorder-behaviors-transformational-behaviors-practice-for-bingeing-anorexia-bulimia-addiction-plus-more"
+        )
 
 
 class TestResourceOpen(ResourceServiceTestCase):

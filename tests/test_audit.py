@@ -1,7 +1,7 @@
 import io
 import os
 from contextlib import redirect_stdout
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +10,7 @@ from app.services.admin import AdminService
 from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
 from app.storage.repository import Repository
+from app.utils.dates import human
 from app.utils.errors import DataFileError, PermissionDenied
 from tests.base import RepoTestCase
 
@@ -28,7 +29,6 @@ class TestAuditLog(RepoTestCase):
         self.assertEqual(journal["description"], "Added journal entry #1 for Alice Smith (patient1)")
         self.assertEqual(conditions["actor"], "Ben Jones (mhwp1)")
         self.assertEqual(conditions["description"], "Updated conditions for Alice Smith (patient1)")
-        self.assertEqual(datetime.fromisoformat(conditions["timestamp"]).utcoffset(), timedelta(0))
         self.assertNotIn("Anxiety", str(conditions))
         self.assertNotIn("Private journal text", str(journal))
 
@@ -73,7 +73,8 @@ class TestAuditLog(RepoTestCase):
     def test_admin_menu_shows_audit_entries(self):
         admin = AdminService(self.repo, self.login("admin"))
         hugo = self.login("patient8").user
-        admin.allocate(hugo.id, self.login("mhwp1").user.id)
+        with patch("app.storage.audit.now_str", return_value="2026-11-21T14:20"):
+            admin.allocate(hugo.id, self.login("mhwp1").user.id)
         with self.assertRaises(PermissionDenied):
             AdminService(self.repo, self.login("patient8"))
 
@@ -82,5 +83,9 @@ class TestAuditLog(RepoTestCase):
               redirect_stdout(output)):
             run(self.repo)
 
-        shown = output.getvalue().split("AUDIT LOG (UTC, newest first)")[-1]
-        self.assertIn("Sam Taylor (admin) | Assigned Hugo Silva (patient8) to Ben Jones (mhwp1)", shown)
+        shown = output.getvalue().split("AUDIT LOG (newest first)")[-1]
+        timestamp = human(datetime(2026, 11, 21, 14, 20))
+        self.assertIn(
+            f"{timestamp} | Sam Taylor (admin) | Assigned Hugo Silva (patient8) to Ben Jones (mhwp1)",
+            shown,
+        )

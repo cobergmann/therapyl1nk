@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from app.cli import prompts
 from app.services.auth import Session
 from app.utils import errors
@@ -24,6 +26,7 @@ from app.cli.prompts import (
 )
 from app.utils.errors import AppError
 from app.utils.constants import MAX_LEN_SPECIALISATION
+from app.utils.dates import human
 
 if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
@@ -179,11 +182,15 @@ def audit_log_action(s: Services) -> None:
         info("No audit entries yet.")
         return
 
-    print("\nAUDIT LOG (UTC, newest first)")
+    print("\nAUDIT LOG (newest first)")
     page_size = 20
     for start in range(0, len(entries), page_size):
         for entry in entries[start:start + page_size]:
-            timestamp = entry["timestamp"].replace("T", " ")
+            try:
+                # Also accept UTC timestamps saved by the earlier audit implementation.
+                timestamp = human(datetime.fromisoformat(entry["timestamp"]).astimezone())
+            except ValueError as error:
+                raise errors.DataFileError("The audit log contains an invalid timestamp.") from error
             print(f"{timestamp} | {entry['actor']} | {entry['description']}")
         if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
             return

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from app.utils.dates import now_str
 
 
 AUDIT_LOG = "audit_log"
@@ -39,7 +39,7 @@ def audit_entry(
     actor: str, operation: str, collection: str, record_id: int, description: str
 ) -> dict:
     return {
-        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "timestamp": now_str(),
         "actor": actor,
         "operation": operation,
         "collection": collection,
@@ -84,7 +84,7 @@ def describe_change(
         )
         return "update", f"Updated {labels} for {target}"
 
-    target = f"{RECORD_NAMES[collection]} #{record['id']}"
+    target = f"{RECORD_NAMES.get(collection, collection)} #{record['id']}"
     patient_id = record.get("patient_id")
     if type(patient_id) is int:
         patient = users.get(patient_id, f"User #{patient_id}")

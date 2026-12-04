@@ -117,7 +117,7 @@ rather than scores within a specific course of treatment.
 
 ## Audit log
 
-Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the UTC time, the account responsible, and what changed. Demo data creation is excluded from the log.
+Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the local time, the account responsible, and what changed. Demo data creation is excluded from the log.
 
 The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
 

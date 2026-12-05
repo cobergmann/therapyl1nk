@@ -9,13 +9,18 @@ from app.utils.constants import DATE_FMT, CRISIS_TEXT
 from app.utils.dates import date_from_str, now_str, today_str
 from app.utils.errors import AlreadyExists, NotFound, ValidationError
 from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
+from pathlib import Path
+from app.services.email import EmailService
 
 
 class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo, self.session, self.user, self._require_role, self._require_active
-    def __init__(self, repo, session):
+    def __init__(self, repo, session, email_service=None):
         super().__init__(repo, session) #Runs parent constructor first from BS
         self._require_role("patient") #BS.require_role raises PermissionDenied unless self.user.role == "patient"
                                       #User.role comes from Role class attr in models.users. Stops admin/MHWP from using patient-only features.
+        project_dir = Path(repo.data_folder).resolve().parent
+        self.email_service = email_service or EmailService(repo, project_dir / "config.json", project_dir / "outbox")
+
 
     def update_profile(self, first_name=None, last_name=None, email=None, emergency_email=None) -> Patient:
         """Update the profile of the patient with the provided information. If a field is not provided,

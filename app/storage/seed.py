@@ -316,9 +316,11 @@ def seed_appointments(repo: Repository) -> None:
     """This function seeds appointments into the appointment collection.
 
     We seed confirmed appointments, cancelled appointments and requested appointments.
-    The days offset used in this function are always based on the start of the current week,
-    so the demo data never goes stale. The slots in the three tables above are chosen so
-    that no MHWP and no patient is ever booked twice at the same time.
+    The day offsets for confirmed and cancelled appointments are based on the start of the
+    current week, and the offsets for requested appointments on the start of next week, so
+    that pending requests are always still to come. The demo data never goes stale. The
+    slots in the three tables above are chosen so that no MHWP and no patient is ever
+    booked twice at the same time.
     """
 
     today = date.today()
@@ -375,6 +377,10 @@ def seed_appointments(repo: Repository) -> None:
 
         repo.add("appointments", appointment.to_dict(), audit=False)
 
+    # Requests are pending, so they have to sit in the future however late in the week
+    # the demo data is reset. Their offsets are counted from next Monday instead.
+    next_week_start = week_start + timedelta(days=7)
+
     for appointment in REQUESTED_APPOINTMENTS:
         day_offset, hour, username = appointment
 
@@ -384,7 +390,7 @@ def seed_appointments(repo: Repository) -> None:
             continue
 
         start = datetime.combine(
-            week_start + timedelta(days=day_offset), time(hour=hour)
+            next_week_start + timedelta(days=day_offset), time(hour=hour)
         )
         end = start + timedelta(minutes=SLOT_MINUTES)
 

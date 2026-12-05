@@ -19,6 +19,8 @@ from app.cli.prompts import (
     show_table,
     warn,
 )
+
+from app.services.analytics import format_trend_summary
 from app.cli import assessment_menu
 from app.cli import safety_menu
 
@@ -149,6 +151,7 @@ def mood_menu_action(s: Services) -> None:
         {
             1: ("Log today's mood", log_mood_action),
             2: ("View my mood history", mood_history_action),
+            3: ("Mood trend", mood_trend_action),
             0: ("Back", None),
         },
         s,
@@ -178,6 +181,17 @@ def log_mood_action(s:Services) -> None:
             return
         entry = s.patient.log_mood(level, comment, overwrite=True)
         ok(f"Updated: {entry.date}  {_mood_label(entry.level)}")
+
+def mood_trend_action(s: Services) -> None:
+    """Show the 7-day and 30-day averages, the longest low streak, and the trend."""
+    analytics = getattr(s, "analytics", None)
+    if analytics is None:
+        info("Mood trend is unavailable.")
+        return
+    summary = analytics.patient_summary(s.patient.user.id)
+    print(format_trend_summary(summary))
+    pause()
+
 
 def mood_history_action(s: Services) -> None:
     moods = s.patient.list_moods()                    # newest first, last 30 days incl. today

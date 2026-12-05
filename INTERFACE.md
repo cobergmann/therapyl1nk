@@ -244,6 +244,87 @@ to its menu. Service `AppError`s are displayed with `fail()` and the menu
 continues. Disabled patients receive a warning, can still view their profile
 and records, and are blocked from writes by the menu and the service.
 
+## Analytics service
+
+`AnalyticsService(repo, session)` in `app/services/analytics.py` is read-only.
+`build_services` attaches it for every role, because the patient Mood trend,
+the MHWP dashboard and the administrator Summary all call it. The calculations
+import Pandas only when they run.
+
+| Function | Return value |
+| -------- | ------------ |
+| `mood_frame(moods)` | DataFrame, date index, `level` column. An empty list gives an empty frame. |
+| `weekly_mean(df)` | Series of one mean per week (`resample("W")`). Empty input gives an empty Series. |
+| `rolling_mean(df, days=7)` | `float`. Mean of the last `days` calendar days, ending on the latest entry. Empty input returns `0.0`. |
+| `low_streak(df, threshold=LOW_MOOD_THRESHOLD)` | `int`. Days counted back from the latest entry while each day is at or below `threshold`. A missing calendar day ends the streak. |
+| `longest_low_streak(df, threshold=LOW_MOOD_THRESHOLD)` | `int`. The longest such run anywhere in the history. A gap starts a new run. |
+| `trend(df, days=7)` | `"up"`, `"down"` or `"flat"`. Compares the newer half of that window with the older half. Fewer than two days is `"flat"`. |
+| `risk_score(low_streak_days, mood_trend, phq9_item9, missed_appointments)` | `int`. Higher means look at this patient sooner. PHQ-9 item 9 (0–3, or `None`) is worth 8 points per step and `None` counts as 0. The current low-mood streak is worth 2 points per day, capped at 7 days. A downward trend adds 4; flat and up add 0, so an improvement cannot cancel the other points. Each past appointment the patient cancelled is worth 3, capped at 3. |
+| `format_risk_weights()` | `str`. Those weights, what each input means, and "For information only, not a diagnosis." |
+| `format_trend_summary(summary)` | `str`. The 7-day average, the 30-day average, the longest low-mood streak and the trend, then "For information only, not a diagnosis." No moods yet prints "No mood entries yet." and the same disclaimer. |
+
+`LOW_MOOD_THRESHOLD` is `2` and `LOW_STREAK_DAYS` is `3`, both in
+`app/utils/constants.py`. Mood level 1 is worst and 6 is best (`MOOD_LEVELS`).
+
+| Method | Return value |
+| ------ | ------------ |
+| `patient_summary(patient_id)` | One summary dictionary |
+| `dashboard(mhwp_id)` | List of `patient_summary` dictionaries for patients allocated to this MHWP, highest `risk_score` first. Equal scores are ordered by name, then id. |
+| `admin_summary()` | Counts and this week's confirmed bookings |
+| `alerts(mhwp_id)` | List of alert strings |
+| `email_alerts(mhwp_id)` | List of short notes for emails just sent or saved |
+| `patient_moods(patient_id)` | That patient's `MoodEntry` objects, oldest first |
+| `get_patient(patient_id)` | `Patient`. `NotFound` when the id is missing or is not a patient |
+| `chart_dir()` | `Path` of `data/exports` |
+
+`patient_summary` keys are `patient_id`, `name`, `last_mood`, `avg7`, `avg30`,
+`low_streak`, `longest_streak`, `trend`, `next_appointment`, `phq9_item9`,
+`missed_appointments` and `risk_score`. `last_mood` is a `MoodEntry` or
+`None`. `avg7` and `avg30` are `None` when the patient has no moods; otherwise
+they are floats. `low_streak` is the current run and `longest_streak` is the
+longest run. `trend` is `"up"`, `"down"` or `"flat"`. `next_appointment` is
+the earliest future appointment dictionary that is not cancelled, or `None`.
+`phq9_item9` is answer 9 on the latest saved PHQ-9, or `None`. A later GAD-7
+does not supply it. `missed_appointments` counts cancelled appointments whose
+start is already past and whose `cancelled_by` is the patient. A practitioner
+cancellation, a future cancellation, and a past confirmed appointment are not
+counted. `risk_score` is `risk_score()` of the streak, trend, item 9 and
+missed count.
+
+`admin_summary` keys are `patients`, `mhwps`, `unallocated`, `disabled`,
+`week_start` and `per_mhwp`. `week_start` is the Monday; the week runs through
+Sunday. Each `per_mhwp` item is `name`, `patients` and `confirmed_this_week`.
+Only appointments with status `CONFIRMED` whose start falls in that week are
+counted. MHWPs are listed in username order. The administrator menu's Summary
+option prints this dictionary.
+
+`alerts` includes a patient only when `low_streak` is at least
+`LOW_STREAK_DAYS`. Each string names the patient and the streak and says the
+alert is for information only, not a diagnosis. `email_alerts` sends the same
+cases through `EmailService.send`. The subject is
+`TherapyLink low-mood alert: {name} ({latest mood date})`. If `email_log`
+already has that recipient and subject, nothing is sent. The return value is
+one note per email just sent or saved to the outbox. An `AppError` from
+`send` becomes a "Could not email" note and does not stop the other patients.
+The MHWP menu calls both methods when it opens, prints each alert with `warn`
+and each note with `info`, then shows the menu.
+
+The MHWP menu's Dashboard option prints `format_risk_weights()`, then one row
+per `dashboard` result: risk score, latest mood, 7-day average, current low
+streak, PHQ-9 item 9, missed appointments and next appointment. It then prints
+`format_trend_summary` for each patient. Choosing a patient prints
+`text_bar_chart` for 14 days and writes the HTML chart. The row numbers follow
+the risk order, so chart choice 1 is the highest score.
+
+## Charts
+
+`app/cli/charts.py` draws mood charts. Both functions take `MoodEntry` objects.
+
+| Function | Return value |
+| -------- | ------------ |
+| `text_bar_chart(moods, days=14)` | `str`. One line per day in the last `days` calendar days, ending on the latest entry: date, a `#` bar of length `level * 2`, and the level name. No entries returns `"No mood entries."` |
+| `write_html_chart(patient, moods, out_dir)` | `Path` of `{username}_mood.html` written under `out_dir`. The page is an inline SVG using the colours in `MOOD_LEVELS`, and it says the chart is for information only, not a diagnosis. The folder is created if needed. |
+
 ## Resource service
 
 `ResourceService` in `app/services/resources.py` is a read-only service that
@@ -315,18 +396,20 @@ being looked up; the message is printed and the prompt repeats.
 `Services` bundles the services a menu may use, one attribute per role, holding
 `None` for a role the logged-in user does not have.
 `build_services(repo, session)` constructs only the services that user's role
-allows: `admin` receives `AdminService`, `mhwp` receives `MHWPService`,
-`admin` and `mhwp` receive `AnalyticsService`, and `patient` receives
-`PatientService` and `AssessmentService`. Each service constructor enforces its
-role permission.
-`ROLE_MENUS` maps `admin`, `mhwp` and
-`patient` to their corresponding CLI menus; a role with no entry is told its
-menu is not available yet.
+allows, so each service constructor's `PermissionDenied` check runs once, at
+login, rather than on every action. `admin` receives `AdminService`, `mhwp`
+receives `MHWPService`, and `patient` receives `PatientService` and
+`AssessmentService`. Every role also receives `AnalyticsService`, so the
+patient Mood trend uses the same calculations as the MHWP dashboard and the
+administrator Summary; `AnalyticsService` is the one service that does not
+check the role. `ROLE_MENUS` maps `admin`, `mhwp` and `patient` to their CLI
+menus; a role with no entry is told its menu is not available yet.
 
-The dispatcher passes the session and `Services` bundle to the selected menu.
-The admin and patient menus expose `run(s: Services)`; the MHWP menu exposes
-`run(session, s)`. Menus use the services built for the logged-in user (for
-example, `s.patient.user`) rather than constructing services themselves.
+The dispatcher passes the session and the `Services` bundle to the selected
+menu. The admin and patient menus expose `run(s: Services)`; the MHWP menu
+exposes `run(session, s)`. Menus read the logged-in user from a service they
+already hold (for example, `s.patient.user`, since `BaseService` stores the
+session) and never construct services or repeat a permission check themselves.
 
 ## Validation
 
@@ -452,10 +535,13 @@ week runs Monday to Sunday. `human` is for display only; never save its output.
 `app/utils/errors.py` declares the shared `AppError` subclasses, including
 `ValidationError`, `PermissionDenied`, `NotFound` and `AuthError`.
 
-`create_demo_data(repo)` populates demo users with empty passwords. `main()`
-initialises the data folder and creates demo users on the first run.
+`create_demo_data(repo)` populates demo users with empty passwords, then
+`seed_moods(repo)` stores 30 consecutive daily moods, ending today, for
+`patient1` to `patient7`. `patient1` (Alice Smith) ends on three days at level
+2 so the low-mood alert has a case to show. `patient8` has no moods. `main()`
+initialises the data folder and creates this demo data on the first run.
 `--reset` requires `y` or `yes` before clearing all collections, including
-assessments, and restoring demo users.
+assessments, and restoring the demo users and their mood history.
 
 Normal startup hands over to `run(repo)` in `app/cli/app.py`; see
 _Application loop_ above.

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.cli import prompts
 from app.cli.charts import text_bar_chart, write_html_chart
+from app.services.analytics import format_risk_weights, format_trend_summary
 from app.cli import records_menu
 from app.services.auth import Session
 from app.utils import errors
@@ -86,14 +87,7 @@ def action_dashboard(session: Session, s: Services) -> None:
     print()
     print(row["name"] + " - mood, last 14 days")
     print(text_bar_chart(moods, 14))
-    if row["avg7"] is None:
-        print("No mood entries yet.")
-    else:
-        print(
-            f"7-day average {row['avg7']:.1f}, "
-            f"30-day average {row['avg30']:.1f}, trend: {row['trend']}"
-        )
-    print("For information only, not a diagnosis.")
+    print(format_trend_summary(row))
     path = write_html_chart(patient, moods, analytics.chart_dir())
     try:
         webbrowser.open(path.resolve().as_uri())
@@ -109,6 +103,8 @@ def _show_alerts(session: Session, s: Services) -> None:
         return
     for message in analytics.alerts(session.user.id):
         prompts.warn(message)
+    for note in analytics.email_alerts(session.user.id):
+        prompts.info(note)
 
 
 def _print_menu() -> None:
@@ -121,16 +117,29 @@ def _print_menu() -> None:
 
 
 def _print_dashboard(rows: list[dict]) -> None:
-    """Print the MHWP summary table."""
+    """Print the MHWP summary table, highest risk score first."""
     noun = "patient" if len(rows) == 1 else "patients"
     print(f"DASHBOARD  ({len(rows)} {noun})")
-    print(f" {'#':<3} {'Patient':<18} {'Last mood':<14} {'7-day avg':<11} {'Low streak':<12} Next appointment")
+    print(format_risk_weights())
+    print()
+    print(
+        f" {'#':<3} {'Patient':<18} {'Score':<7} {'Last mood':<14} "
+        f"{'7-day avg':<11} {'Low streak':<12} {'Item 9':<8} {'Missed':<8} Next appointment"
+    )
     for index, row in enumerate(rows, start=1):
         print(
-            f" {index:<3} {_clip(row['name'], 18):<18} {_mood_label(row['last_mood']):<14} "
-            f"{_avg_label(row['avg7']):<11} {_streak_label(row):<12} {_appointment_label(row['next_appointment'])}"
+            f" {index:<3} {_clip(row['name'], 18):<18} {row['risk_score']:<7} "
+            f"{_mood_label(row['last_mood']):<14} {_avg_label(row['avg7']):<11} "
+            f"{_streak_label(row):<12} {_item9_label(row):<8} "
+            f"{row['missed_appointments']:<8} {_appointment_label(row['next_appointment'])}"
         )
-    print("For information only, not a diagnosis.")
+    print()
+    print("Mood trend")
+    for row in rows:
+        print(" " + row["name"])
+        for line in format_trend_summary(row).splitlines():
+            print("  " + line)
+    print()
 
 
 def _mood_label(mood) -> str:
@@ -144,6 +153,13 @@ def _avg_label(value) -> str:
     if value is None:
         return "-"
     return f"{value:.1f}"
+
+
+def _item9_label(row: dict) -> str:
+    item = row.get("phq9_item9")
+    if item is None:
+        return "-"
+    return str(item)
 
 
 def _streak_label(row: dict) -> str:

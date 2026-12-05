@@ -259,6 +259,8 @@ import Pandas only when they run.
 | `low_streak(df, threshold=LOW_MOOD_THRESHOLD)` | `int`. Days counted back from the latest entry while each day is at or below `threshold`. A missing calendar day ends the streak. |
 | `longest_low_streak(df, threshold=LOW_MOOD_THRESHOLD)` | `int`. The longest such run anywhere in the history. A gap starts a new run. |
 | `trend(df, days=7)` | `"up"`, `"down"` or `"flat"`. Compares the newer half of that window with the older half. Fewer than two days is `"flat"`. |
+| `risk_score(low_streak_days, mood_trend, phq9_item9, missed_appointments)` | `int`. Higher means look at this patient sooner. PHQ-9 item 9 (0–3, or `None`) is worth 8 points per step and `None` counts as 0. The current low-mood streak is worth 2 points per day, capped at 7 days. A downward trend adds 4; flat and up add 0, so an improvement cannot cancel the other points. Each past appointment the patient cancelled is worth 3, capped at 3. |
+| `format_risk_weights()` | `str`. Those weights, what each input means, and "For information only, not a diagnosis." |
 | `format_trend_summary(summary)` | `str`. The 7-day average, the 30-day average, the longest low-mood streak and the trend, then "For information only, not a diagnosis." No moods yet prints "No mood entries yet." and the same disclaimer. |
 
 `LOW_MOOD_THRESHOLD` is `2` and `LOW_STREAK_DAYS` is `3`, both in
@@ -267,7 +269,7 @@ import Pandas only when they run.
 | Method | Return value |
 | ------ | ------------ |
 | `patient_summary(patient_id)` | One summary dictionary |
-| `dashboard(mhwp_id)` | List of `patient_summary` dictionaries, username order, for patients allocated to this MHWP |
+| `dashboard(mhwp_id)` | List of `patient_summary` dictionaries for patients allocated to this MHWP, highest `risk_score` first. Equal scores are ordered by name, then id. |
 | `admin_summary()` | Counts and this week's confirmed bookings |
 | `alerts(mhwp_id)` | List of alert strings |
 | `email_alerts(mhwp_id)` | List of short notes for emails just sent or saved |
@@ -276,12 +278,18 @@ import Pandas only when they run.
 | `chart_dir()` | `Path` of `data/exports` |
 
 `patient_summary` keys are `patient_id`, `name`, `last_mood`, `avg7`, `avg30`,
-`low_streak`, `longest_streak`, `trend` and `next_appointment`. `last_mood` is
-a `MoodEntry` or `None`. `avg7` and `avg30` are `None` when the patient has no
-moods; otherwise they are floats. `low_streak` is the current run and
-`longest_streak` is the longest run. `trend` is `"up"`, `"down"` or `"flat"`.
-`next_appointment` is the earliest future appointment dictionary that is not
-cancelled, or `None`.
+`low_streak`, `longest_streak`, `trend`, `next_appointment`, `phq9_item9`,
+`missed_appointments` and `risk_score`. `last_mood` is a `MoodEntry` or
+`None`. `avg7` and `avg30` are `None` when the patient has no moods; otherwise
+they are floats. `low_streak` is the current run and `longest_streak` is the
+longest run. `trend` is `"up"`, `"down"` or `"flat"`. `next_appointment` is
+the earliest future appointment dictionary that is not cancelled, or `None`.
+`phq9_item9` is answer 9 on the latest saved PHQ-9, or `None`. A later GAD-7
+does not supply it. `missed_appointments` counts cancelled appointments whose
+start is already past and whose `cancelled_by` is the patient. A practitioner
+cancellation, a future cancellation, and a past confirmed appointment are not
+counted. `risk_score` is `risk_score()` of the streak, trend, item 9 and
+missed count.
 
 `admin_summary` keys are `patients`, `mhwps`, `unallocated`, `disabled`,
 `week_start` and `per_mhwp`. `week_start` is the Monday; the week runs through
@@ -301,10 +309,12 @@ one note per email just sent or saved to the outbox. An `AppError` from
 The MHWP menu calls both methods when it opens, prints each alert with `warn`
 and each note with `info`, then shows the menu.
 
-The MHWP menu's Dashboard option prints one row per `dashboard` result: latest
-mood, 7-day average, current low streak and next appointment, then
+The MHWP menu's Dashboard option prints `format_risk_weights()`, then one row
+per `dashboard` result: risk score, latest mood, 7-day average, current low
+streak, PHQ-9 item 9, missed appointments and next appointment. It then prints
 `format_trend_summary` for each patient. Choosing a patient prints
-`text_bar_chart` for 14 days and writes the HTML chart.
+`text_bar_chart` for 14 days and writes the HTML chart. The row numbers follow
+the risk order, so chart choice 1 is the highest score.
 
 ## Charts
 

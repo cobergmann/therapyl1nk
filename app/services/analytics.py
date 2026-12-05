@@ -5,11 +5,23 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from app.models.assessment import Assessment
 from app.models.mood import MoodEntry
 from app.models.user import Patient, user_from_dict
 from app.services.base import BaseService
 from app.utils.constants import DATETIME_FMT, LOW_MOOD_THRESHOLD, LOW_STREAK_DAYS
 from app.utils.errors import AppError, NotFound
+
+# Risk score, highest first. Printed on the dashboard; not a diagnosis.
+# Item 9 is the PHQ-9 self-harm answer (0-3). One step on it is worth more
+# than a day of low mood, and "nearly every day" (3) outweighs mood alone.
+# An upward trend adds nothing, so it cannot hide the other signals.
+PHQ9_ITEM9_WEIGHT = 8
+LOW_STREAK_WEIGHT = 2
+LOW_STREAK_CAP_DAYS = 7
+TREND_DOWN_POINTS = 4
+MISSED_WEIGHT = 3
+MISSED_CAP = 3
 
 
 def _pandas():
@@ -74,6 +86,45 @@ def longest_low_streak(df, threshold: int = LOW_MOOD_THRESHOLD) -> int:
             best = current
         previous = day
     return best
+
+
+def risk_score(
+    low_streak_days: int,
+    mood_trend: str,
+    phq9_item9: int | None,
+    missed_appointments: int,
+) -> int:
+    """Points for who to look at first. Higher means sooner.
+
+    `phq9_item9` is the latest PHQ-9 answer 9, or None when none is saved.
+    None counts as 0. Only a downward trend adds points. The streak and the
+    missed-appointment count are capped so one signal cannot grow without limit.
+    """
+    item = 0 if phq9_item9 is None else phq9_item9
+    streak_days = min(max(low_streak_days, 0), LOW_STREAK_CAP_DAYS)
+    trend_points = TREND_DOWN_POINTS if mood_trend == "down" else 0
+    missed = min(max(missed_appointments, 0), MISSED_CAP)
+    return (
+        item * PHQ9_ITEM9_WEIGHT
+        + streak_days * LOW_STREAK_WEIGHT
+        + trend_points
+        + missed * MISSED_WEIGHT
+    )
+
+
+def format_risk_weights() -> str:
+    """The weights, the caps, what each input means, and the disclaimer."""
+    return (
+        "Ranked by risk score, highest first.\n"
+        f"score = PHQ-9 item 9 x {PHQ9_ITEM9_WEIGHT}\n"
+        f"      + low-mood streak x {LOW_STREAK_WEIGHT}, at most {LOW_STREAK_CAP_DAYS} days\n"
+        f"      + {TREND_DOWN_POINTS} when the 7-day mood trend is down\n"
+        f"      + missed appointments x {MISSED_WEIGHT}, at most {MISSED_CAP}\n"
+        "PHQ-9 item 9 is the latest answer, from 0 to 3. No PHQ-9 yet counts as 0.\n"
+        "A missed appointment is a past booking cancelled by the patient.\n"
+        "An upward or flat trend adds nothing, so it cannot cancel the other points.\n"
+        "For information only, not a diagnosis."
+    )
 
 
 def format_trend_summary(summary: dict) -> str:
@@ -151,11 +202,14 @@ class AnalyticsService(BaseService):
         """Return one dashboard row for this patient.
 
         Keys: patient_id, name, last_mood, avg7, avg30, low_streak,
-        longest_streak, trend, next_appointment. last_mood is a MoodEntry or
-        None. avg7 and avg30 are None when the patient has no moods.
-        low_streak counts back from the latest day. longest_streak is the
-        longest run in the history. next_appointment is a saved appointment
-        dictionary, or None.
+        longest_streak, trend, next_appointment, phq9_item9,
+        missed_appointments, risk_score. last_mood is a MoodEntry or None.
+        avg7 and avg30 are None when the patient has no moods. low_streak
+        counts back from the latest day. longest_streak is the longest run
+        in the history. next_appointment is a saved appointment dictionary,
+        or None. phq9_item9 is the latest PHQ-9 answer 9, or None.
+        missed_appointments counts past bookings this patient cancelled.
+        risk_score is risk_score() of those inputs.
         """
         record = self.repo.get("users", patient_id)
         name = ""
@@ -173,23 +227,34 @@ class AnalyticsService(BaseService):
             "longest_streak": 0,
             "trend": "flat",
             "next_appointment": self._next_appointment(patient_id),
+            "phq9_item9": self._latest_phq9_item9(patient_id),
+            "missed_appointments": self._missed_appointments(patient_id),
         }
-        if not moods:
-            return summary
-        frame = mood_frame(moods)
-        summary["last_mood"] = moods[-1]
-        summary["avg7"] = rolling_mean(frame, 7)
-        summary["avg30"] = rolling_mean(frame, 30)
-        summary["low_streak"] = low_streak(frame)
-        summary["longest_streak"] = longest_low_streak(frame)
-        summary["trend"] = trend(frame, 7)
+        if moods:
+            frame = mood_frame(moods)
+            summary["last_mood"] = moods[-1]
+            summary["avg7"] = rolling_mean(frame, 7)
+            summary["avg30"] = rolling_mean(frame, 30)
+            summary["low_streak"] = low_streak(frame)
+            summary["longest_streak"] = longest_low_streak(frame)
+            summary["trend"] = trend(frame, 7)
+        summary["risk_score"] = risk_score(
+            summary["low_streak"],
+            summary["trend"],
+            summary["phq9_item9"],
+            summary["missed_appointments"],
+        )
         return summary
 
     def dashboard(self, mhwp_id: int) -> list[dict]:
-        """M-e. One patient_summary for each patient allocated to this MHWP."""
+        """M-e. One patient_summary for each patient allocated to this MHWP.
+
+        Highest risk_score first. Equal scores are ordered by name, then id.
+        """
         patients = self.repo.find("users", role="patient", mhwp_id=mhwp_id)
-        patients.sort(key=lambda user: user.get("username", ""))
-        return [self.patient_summary(user["id"]) for user in patients]
+        rows = [self.patient_summary(user["id"]) for user in patients]
+        rows.sort(key=lambda row: (-row["risk_score"], row["name"].casefold(), row["patient_id"]))
+        return rows
 
     def admin_summary(self) -> dict:
         """A-e. Patient and MHWP counts, plus confirmed bookings for each MHWP this week.
@@ -301,6 +366,45 @@ class AnalyticsService(BaseService):
     def chart_dir(self) -> Path:
         """Folder where HTML mood charts are written."""
         return Path(self.repo.data_folder) / "exports"
+
+    def _latest_phq9_item9(self, patient_id: int) -> int | None:
+        """Answer 9 on the latest PHQ-9, or None when this patient has none.
+
+        GAD-7 answers are ignored. A damaged PHQ-9 record raises DataFileError.
+        """
+        latest = None
+        latest_key = None
+        for record in self.repo.find("assessments", patient_id=patient_id):
+            if record.get("kind") != "PHQ9":
+                continue
+            assessment = Assessment.from_dict(record)
+            key = (assessment.taken_at, assessment.id)
+            if latest_key is None or key > latest_key:
+                latest = assessment
+                latest_key = key
+        if latest is None:
+            return None
+        return latest.answers[8]
+
+    def _missed_appointments(self, patient_id: int) -> int:
+        """Past appointments this patient cancelled.
+
+        A practitioner cancellation is not a miss. A cancellation whose start
+        is still in the future is not a miss. A past confirmed appointment is
+        not a miss: attendance is not recorded.
+        """
+        count = 0
+        now = datetime.now()
+        for appointment in self.repo.find("appointments", patient_id=patient_id):
+            if appointment.get("status") != "CANCELLED":
+                continue
+            if appointment.get("cancelled_by") != patient_id:
+                continue
+            start = _parse_datetime(appointment.get("start"))
+            if start is None or start >= now:
+                continue
+            count += 1
+        return count
 
     def _next_appointment(self, patient_id: int) -> dict | None:
         """The earliest future appointment that has not been cancelled."""

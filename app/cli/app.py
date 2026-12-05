@@ -149,7 +149,7 @@ def build_services(repo: Repository, session: Session) -> Services:
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)
 
-    if session.user.role in ("admin", "mhwp"):
+    if session.user.role in ("admin", "mhwp", "patient"):
         service.analytics = AnalyticsService(repo, session)
 
     if session.user.role in ("patient", "mhwp"):

@@ -41,7 +41,7 @@ def run(s: Services) -> None:
             },
         )
         try:
-            choice = ask_int("Choose [0-3, q to go back]: ", 0, 3)
+            choice = ask_int("Choose [0-3]: ", 0, 3)
         except Back:
             return
         if choice == 0:
@@ -73,7 +73,7 @@ def _take(service: AssessmentService, kind: str) -> None:
         print(f"\n{number}. {question}")
         for option_number, option in enumerate(questionnaire["options"], start=1):
             print(f"  {option_number}. {option}")
-        answers.append(ask_int("Response [1-4, q to cancel]: ", 1, 4) - 1)
+        answers.append(ask_int("Response [1-4, 0 to cancel]: ", 1, 4) - 1)
 
     assessment = service.take(kind, answers)
     ok(f"Score: {assessment.total} ({assessment.band})")

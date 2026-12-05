@@ -242,7 +242,7 @@ session. The menu currently offers:
 | Safety plan | Lets a patient view and update their personal safety-plan steps. |
 | Meditation resources | Lets a patient search the resource catalogue, review matches in a compact table (titles over 100 characters are shortened), and open a selected HTTP(S) resource in the browser. |
 
-`0` or `q` returns from the current menu/action; from the patient menu this logs
+`0` returns from the current menu or action; from the patient menu this logs
 the patient out and returns to the login prompt. `Back` from an action returns
 to its menu. Service `AppError`s are displayed with `fail()` and the menu
 continues. Disabled patients receive a warning, can still view their profile
@@ -264,6 +264,7 @@ import Pandas only when they run.
 | `longest_low_streak(df, threshold=LOW_MOOD_THRESHOLD)` | `int`. The longest such run anywhere in the history. A gap starts a new run. |
 | `trend(df, days=7)` | `"up"`, `"down"` or `"flat"`. Compares the newer half of that window with the older half. Fewer than two days is `"flat"`. |
 | `risk_score(low_streak_days, mood_trend, phq9_item9, missed_appointments)` | `int`. Higher means look at this patient sooner. PHQ-9 item 9 (0–3, or `None`) is worth 8 points per step and `None` counts as 0. The current low-mood streak is worth 2 points per day, capped at 7 days. A downward trend adds 4; flat and up add 0, so an improvement cannot cancel the other points. Each past appointment the patient cancelled is worth 3, capped at 3. |
+| `risk_parts(low_streak_days, mood_trend, phq9_item9, missed_appointments)` | `dict`. The same four inputs after the caps, with the points for each: `item9_points`, `streak_points`, `trend_points` and `missed_points`. Their sum is `risk_score`. |
 | `format_risk_weights()` | `str`. Those weights, what each input means, and "For information only, not a diagnosis." |
 | `format_trend_summary(summary)` | `str`. The 7-day average, the 30-day average, the longest low-mood streak and the trend, then "For information only, not a diagnosis." No moods yet prints "No mood entries yet." and the same disclaimer. |
 
@@ -273,7 +274,7 @@ import Pandas only when they run.
 | Method | Return value |
 | ------ | ------------ |
 | `patient_summary(patient_id)` | One summary dictionary |
-| `dashboard(mhwp_id)` | List of `patient_summary` dictionaries for patients allocated to this MHWP, highest `risk_score` first. Equal scores are ordered by name, then id. |
+| `dashboard(mhwp_id)` | List of `patient_summary` dictionaries for patients allocated to this MHWP, highest `risk_score` first. Equal scores put the lower 7-day average first. No moods yet comes after a recorded average. The same average is ordered by name, then id. |
 | `admin_summary()` | Counts and this week's confirmed bookings |
 | `alerts(mhwp_id)` | List of alert strings |
 | `email_alerts(mhwp_id)` | List of short notes for emails just sent or saved |
@@ -313,12 +314,20 @@ one note per email just sent or saved to the outbox. An `AppError` from
 The MHWP menu calls both methods when it opens, prints each alert with `warn`
 and each note with `info`, then shows the menu.
 
-The MHWP menu's Dashboard option prints `format_risk_weights()`, then one row
-per `dashboard` result: risk score, latest mood, 7-day average, current low
-streak, PHQ-9 item 9, missed appointments and next appointment. It then prints
-`format_trend_summary` for each patient. Choosing a patient prints
-`text_bar_chart` for 14 days and writes the HTML chart. The row numbers follow
-the risk order, so chart choice 1 is the highest score.
+The MHWP menu's Dashboard option prints `format_risk_weights()`, then a
+`Ranked order` list. The order is:
+
+1. Higher `risk_score` first.
+2. The same score: lower 7-day average first. Level 1 is the worst mood and level 6 is the best.
+3. No moods yet, so `avg7` is `None`, comes after a patient who has an average.
+4. The same average: name, then id.
+
+Each entry is numbered and shows that patient's score, the four weighted parts
+(`mood streak`, `mood trend`, `PHQ-9 item 9`, `missed`) and the sum of those
+parts. It also shows the latest mood, the 7-day average and the next
+appointment, then `format_trend_summary` for each patient. Choosing a patient
+prints `text_bar_chart` for 14 days and writes the HTML chart. Choice 1 is the
+patient at the top of that order.
 
 ## Charts
 
@@ -453,12 +462,12 @@ on the validator.
 ## Prompts
 
 `app/cli/prompts.py` collects input and prints output for every menu. Prompt
-text is the caller's, so a prompt that accepts `q` or allows a blank answer
-says so in the string it passes.
+text is the caller's, so a prompt that accepts `0` to go back, or allows a blank
+answer, says so in the string it passes.
 
 `ask(prompt, validator=None, optional=False)` is the base. It trims the answer,
 repeats the prompt while the answer is blank, returns `None` instead when
-`optional` is set, and raises `Back` if the answer is `q`. A `ValidationError`
+`optional` is set, and raises `Back` if the answer is `0`. A `ValidationError`
 from the validator is printed and the prompt repeats, so a prompt never returns
 a value the validator rejected. `ask_name`, `ask_text`, `ask_email`,
 `ask_conditions`, `ask_specialisation`, `ask_int` and `ask_date` wrap it with
@@ -472,7 +481,7 @@ the matching validator; `ask_text` defaults to a maximum of 200 characters, and
 | `ask_email(prompt, optional)`          | `str`       |                                          |
 | `ask_conditions(prompt, optional)`     | `list[str]` | Condition names; `(none)` returns `[]`   |
 | `ask_specialisation(prompt, optional)` | `str`       | Capped at `MAX_LEN_SPECIALISATION`       |
-| `ask_int(prompt, lo, hi, optional)`    | `int`       | Both bounds required and inclusive       |
+| `ask_int(prompt, lo, hi, optional)`    | `int`       | Both bounds required and inclusive. `0` is returned when it is inside the bounds, and raises `Back` when it is not. |
 | `ask_choice(prompt, options)`          | `int`       | One index into `options`                 |
 | `ask_multi_choice(prompt, options)`    | `list[int]` | Indices, de-duplicated and sorted        |
 | `ask_yes_no(prompt, default)`          | `bool`      | A blank answer returns `default`         |
@@ -498,8 +507,9 @@ conditions are cleared; choosing it together with a condition raises
 `ask_choice` and `ask_multi_choice` print the options numbered from 1 and
 return 0-based indices, so `options[result]` is the choice. `ask_multi_choice`
 accepts the numbers separated by commas, spaces or both. Both raise `Back` when
-`options` is empty. `ask_yes_no` accepts `y`, `yes`, `n` and `no` in any case.
-`ask_multiline` reads one line at a time until a blank line and raises `Back`
+`options` is empty. Typing `0` also raises `Back`, because the printed numbers
+start at 1. `ask_yes_no` accepts `y`, `yes`, `n` and `no` in any case, and `0`
+goes back. `ask_multiline` reads one line at a time until a blank line and raises `Back`
 if nothing was entered. `ask_date` returns a `date`, not a string, so a caller
 that saves it converts it with the helpers below.
 

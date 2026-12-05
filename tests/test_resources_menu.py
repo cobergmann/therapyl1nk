@@ -36,7 +36,7 @@ class TestMeditationSearchMenu(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_action(self, typed, services=None):
-        """Feed `typed` to input(); return everything printed. "q" raises Back, caught here."""
+        """Feed `typed` to input(); return everything printed. "0" raises Back, caught here."""
         output = io.StringIO()
         with mock.patch("builtins.input", side_effect=typed), redirect_stdout(output):
             try:
@@ -50,34 +50,34 @@ class TestMeditationSearchMenu(unittest.TestCase):
         self.assertIn("unavailable", printed)
 
     def test_no_match_suggests_keywords_then_quit(self):
-        printed = self.run_action(["xyz", "q"])
+        printed = self.run_action(["xyz", "0"])
         self.assertIn("No meditations match 'xyz'", printed)
         self.assertIn("sleep", printed)
 
     def test_results_are_listed_with_source_and_length(self):
-        printed = self.run_action(["sleep", "", "q"])
+        printed = self.run_action(["sleep", "", "0"])
         self.assertIn("Body Scan for Sleep", printed)
         self.assertIn("example.com", printed)
         self.assertIn("12 min", printed)
 
     def test_keyword_with_no_letters_shows_the_error_and_asks_again(self):
-        printed = self.run_action(["!!!", "q"])
+        printed = self.run_action(["!!!", "0"])
         self.assertIn("letters or numbers", printed)
 
     def test_choosing_a_result_opens_its_link_in_the_browser(self):
         with mock.patch("app.services.resources.webbrowser.open", return_value=True) as opener:
-            printed = self.run_action(["breathing", "1", "y", "q"])
+            printed = self.run_action(["breathing", "1", "y", "0"])
         opener.assert_called_once_with("https://example.com/b")
         self.assertIn("Opened in your browser", printed)
 
     def test_answering_no_does_not_open_the_browser(self):
         with mock.patch("app.services.resources.webbrowser.open") as opener:
-            self.run_action(["breathing", "1", "n", "q"])
+            self.run_action(["breathing", "1", "n", "0"])
         opener.assert_not_called()
 
     def test_no_browser_shows_the_link_and_keeps_going(self):
         with mock.patch("app.services.resources.webbrowser.open", return_value=False):
-            printed = self.run_action(["breathing", "1", "y", "q"])
+            printed = self.run_action(["breathing", "1", "y", "0"])
         self.assertIn("copy this link", printed)
 
     def test_patient_menu_lists_the_meditation_option(self):

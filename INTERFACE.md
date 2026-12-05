@@ -231,7 +231,13 @@ read their plan but not change it. Crisis contacts are in `CRISIS_TEXT` in
 
 `app/cli/patient_menu.py` implements the menu opened for a patient after login.
 `run(s: Services)` uses `s.patient`, the `PatientService` created for that
-session. The menu currently offers:
+session. Before displaying the menu, it prints up to three recommendations from
+`s.resources` when available. It uses the patient's conditions and moods from
+the last seven days; a mean mood level of 3 or below adds low-mood tags, while a
+mean of 5 or above adds high-mood tags. If no personalized tags match, the
+service falls back to general mindfulness, relaxation and breathing resources.
+The recommendations are general wellbeing exercises, not medical advice or a
+replacement for professional care. The menu offers:
 
 | Menu item | Behavior |
 | --------- | -------- |
@@ -363,11 +369,20 @@ points, title and ID. Empty, punctuation-only and non-string searches raise
 `open(resource)` accepts HTTP(S) URLs and opens them in the default browser;
 invalid URLs raise `ValidationError`, and a failed browser launch raises
 `AppError` with the URL for manual copying.
-The patient menu exposes this service as `Meditation resources`. It searches
-for matches, shows the best ten, asks the patient to choose a result, and
-confirms before opening the browser. Catalogue failures are handled at service
-startup so login can continue. Recommendations are not implemented:
-`recommend(patient, recent_moods)` currently raises `NotImplementedError`.
+The patient menu exposes search as `Meditation resources`. It searches for
+matches, shows the best ten, asks the patient to choose a result, and confirms
+before opening the browser. Catalogue failures are handled at service startup
+so login can continue; when the catalogue is unavailable, the patient menu
+still opens without recommendations.
+
+`recommend(patient, recent_moods)` returns up to three resources. It adds
+lower-case patient-condition tags to the wanted tags, then adds `low mood` and
+`depression` when the supplied mood average is 3 or below, or `high mood` and
+`happiness` when it is 5 or above. Resources are ranked by the number of exact
+tag matches, with title and ID as deterministic tie-breakers. If no personalized
+tags match, it ranks resources tagged `mindfulness`, `relaxation`, `breathing`
+or `guided meditation` instead. It returns an empty list if no resource matches
+either personalized or general tags.
 
 ## Questionnaires
 
@@ -411,8 +426,10 @@ being looked up; the message is printed and the prompt repeats.
 `build_services(repo, session)` constructs only the services that user's role
 allows, so each service constructor's `PermissionDenied` check runs once, at
 login, rather than on every action. `admin` receives `AdminService`, `mhwp`
-receives `MHWPService`, and `patient` receives `PatientService` and
-`AssessmentService`. Every role also receives `AnalyticsService`, so the
+receives `MHWPService`, and `patient` receives `PatientService`,
+`AssessmentService`, `SafetyService`, `BookingService` and the resource
+service when its catalogue loads successfully. Every role also receives
+`AnalyticsService`, so the
 patient Mood trend uses the same calculations as the MHWP dashboard and the
 administrator Summary; `AnalyticsService` is the one service that does not
 check the role. `ROLE_MENUS` maps `admin`, `mhwp` and `patient` to their CLI

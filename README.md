@@ -87,19 +87,24 @@ and MHWP menus still need to be connected to the booking service.
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal and questionnaire features. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal, questionnaire and meditation-resource features. It also recommends up to three exercises when it opens. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
 
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
 
-The resource service can load `resources/meditations.json`, rank catalogue entries by
-keyword, and open valid HTTP(S) resource links. Searches match word prefixes in
-titles, tags and descriptions. If any resources match every query word, only
+The resource service loads `resources/meditations.json`, ranks catalogue entries
+by keyword, and opens valid HTTP(S) resource links. Searches match word prefixes
+in titles, tags and descriptions. If any resources match every query word, only
 those full matches are returned. Otherwise, fallback results are ordered by
 number of query words matched, then match points. Patients can search and select
-resources from the patient menu. Recommendations based on patient
-conditions and recent moods are not yet implemented. Search-result tables
+resources from the patient menu. When that menu opens, up to three exercises
+are recommended using the patient's conditions and the average of their moods
+from the last seven days. A low average (3 or below) adds low-mood tags; a high
+average (5 or above) adds high-mood tags. If no personalized tags match, the
+service recommends broadly applicable mindfulness, relaxation or breathing
+resources instead. These suggestions are general wellbeing exercises, not
+medical advice or a replacement for professional care. Search-result tables
 shorten titles longer than 100 characters while preserving the full title
 when a resource is selected.
 

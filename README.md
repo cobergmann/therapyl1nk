@@ -61,6 +61,9 @@ an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 1. Copy `config.example.json` to `config.json` in the project folder.
 2. Set `host` to `smtp.gmail.com`, `port` to `587`, `username` and `from_email`
    to the group email address, and `password` to that account's app password.
+   Generate an app password in the Google Account's Security settings under
+   **App passwords**; Google may require 2-Step Verification. Use this instead
+   of the account's normal password.
 3. Keep `config.json` private. It is ignored by Git; do not commit it or include
    it in the coursework ZIP.
 
@@ -84,11 +87,40 @@ and MHWP menus still need to be connected to the booking service.
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu is connected and can allocate a patient to an MHWP, edit a patient's or MHWP's details, change their enabled status, and delete their accounts; patient and MHWP logins report that their menu is not available yet and return to the login prompt. Logging out returns to the login prompt, so another user can sign in without restarting. Remaining features will be connected to their menus as they are implemented.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal and questionnaire features. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
 
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
-The MHWP patient record management service has been implemented in `app/services/mhwp.py`. It allows practitioners to retrieve their allocated patients, update conditions using a predefined list, append dated and attributed clinical notes, and retrieve patient records containing conditions, notes, recent mood entries and assessment history. Access controls ensure practitioners can only access their allocated patients, while disabled accounts cannot modify records.
+The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
+
+The resource service can load `resources/meditations.json`, rank catalogue entries by
+keyword, and open valid HTTP(S) resource links. Searches match word prefixes in
+titles, tags and descriptions. If any resources match every query word, only
+those full matches are returned. Otherwise, fallback results are ordered by
+number of query words matched, then match points. Patients can search and select
+resources from the patient menu. Recommendations based on patient
+conditions and recent moods are not yet implemented. Search-result tables
+shorten titles longer than 100 characters while preserving the full title
+when a resource is selected.
+
+## PHQ-9 and GAD-7 questionnaires
+
+Patients can complete the PHQ-9 and GAD-7 questionnaires from the patient
+menu, receive a summed score and severity band, and review their past results.
+The assigned MHWP can view a patient's questionnaire history in that patient's
+record. Questionnaire definitions and scoring bands are stored in
+`resources/questionnaires.json`. Results are informational and are not a
+diagnosis.
+
+Reliable change compares the earliest and latest saved scores for each
+questionnaire. A decrease of at least 6 points on the PHQ-9 or 4 points on the
+GAD-7 is reported as reliable improvement; an increase of the same size is
+reliable deterioration. Smaller changes are reported as no reliable change.
+At least two scores of the same questionnaire are needed. These reliable change
+indices come from Table 9 (page 55) of the
+[NHS Talking Therapies for anxiety and depression manual, version 8](https://www.england.nhs.uk/publication/the-improving-access-to-psychological-therapies-manual/).
+Because the app does not track treatment episodes, it compares all saved scores
+rather than scores within a specific course of treatment.
 
 The administrator's Summary lists the number of patients and MHWPs, unallocated patients, disabled users, and confirmed bookings for each MHWP in the current week (Monday to Sunday). The MHWP dashboard lists that practitioner's patients with the latest mood, 7-day average, current low-mood streak and next appointment. Under that table, and from the patient's My mood menu (Mood trend), both see the 7-day average, the 30-day average, the longest low-mood streak, and whether the recent trend is up, down or flat. Choosing a patient on the dashboard also prints a 14-day text chart and writes an HTML chart under `data/exports/`. Every one of these screens says the figures are for information only, not a diagnosis.
 
@@ -172,7 +204,7 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/models/journal.py`](app/models/journal.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
-- [ ] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
+- [x] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
 
   <sub>**Plan:** Keyword search; a helpful message when nothing matches; opens the chosen item in the browser; shows the source</sub>
 
@@ -204,13 +236,13 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/services/booking.py`](app/services/booking.py), [`app/services/email.py`](app/services/email.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
 
-- [ ] **c.** Add information to a patient’s record, such as condition, notes, etc
+- [x] **c.** Add information to a patient’s record, such as condition, notes, etc
 
   <sub>**Plan:** Notes carry date and author; append only, never deleted</sub>
 
   <sub>**Code:** [`app/services/mhwp.py`](app/services/mhwp.py), [`app/cli/records_menu.py`](app/cli/records_menu.py).</sub>
 
-- [ ] **d.** To make things easier, you can let the MHWP select a set of mental conditions from a predefined list such as anxiety, depression, etc.
+- [x] **d.** To make things easier, you can let the MHWP select a set of mental conditions from a predefined list such as anxiety, depression, etc.
 
   <sub>**Plan:** List based on the NHS public conditions index; multi-select by number; no free text</sub>
 
@@ -276,6 +308,7 @@ therapyl1nk/
 │   │   └── resources.py
 │   ├── cli/         # application loop, shared prompts and role menus
 │   │   ├── admin_menu.py
+│   │   ├── assessment_menu.py
 │   │   ├── app.py
 │   │   ├── calendar_view.py
 │   │   ├── charts.py

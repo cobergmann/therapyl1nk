@@ -1,9 +1,29 @@
-from zipfile import Path
+import json
+import re
+import webbrowser
+from pathlib import Path
 
 from app.models.mood import MoodEntry
 from app.models.resource import Resource
 from app.models.user import Patient
+from app.utils.errors import AppError, DataFileError, ValidationError
+from app.utils.validators import validate_text
 
+# resources.py lives in <project>/app/services/, so the project folder is two levels up.
+# The menu / build_services can pass DEFAULT_CATALOG_PATH to ResourceService.
+DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[2] / "resources" / "meditations.json"
+
+# How many points one matching query word earns, depending on WHERE it matched.
+TITLE_POINTS = 3
+TAG_POINTS = 3
+DESCRIPTION_POINTS = 1
+
+# A search phrase longer than this is not a keyword (also stops absurd input).
+MAX_KEYWORD_LENGTH = 100
+
+# Only these link types may be opened. The catalogue is a data file, so we never trust it
+# to open anything other than a normal web page (for example file:// would be unsafe).
+ALLOWED_URL_PREFIXES = ("http://", "https://")
 
 class ResourceService:
     """Read only, no session needed"""
@@ -12,29 +32,152 @@ class ResourceService:
         """Initialize the ResourceService with the path to the catalog of mental health services.
            Reads resources/meditations.json
         """
-        raise NotImplementedError
+        self.catalog_path = Path(catalog_path)
+
+        # Read the file ONCE here, not on every search: the catalogue never changes while the
+        # app is running (the model docstring says it is "never written back").
+        self._resources = self._load(self.catalog_path)
+
+    @staticmethod
+    def _load(path: Path) -> list[Resource]:
+        """Read the catalogue file and turn every entry into a Resource.
+
+        Any problem with the file becomes a DataFileError. That is an AppError, so the menu
+        shows one friendly line instead of a traceback (the same rule the Repository follows).
+        """
+        try:
+            # "utf-8-sig" reads normal UTF-8 and also skips the invisible marker (BOM) that
+            # some Windows editors add at the start of a file.
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as error:  # missing file, no permission, invalid encoding
+            raise DataFileError(f"Cannot read the resource catalogue ({path.name}).") from error
+
+        try:
+            records = json.loads(text)
+        except json.JSONDecodeError as error:           # includes a completely empty file
+            raise DataFileError(f"The resource catalogue ({path.name}) is damaged.") from error
+
+        if not isinstance(records, list):
+            raise DataFileError(f"The resource catalogue ({path.name}) must be a list of resources.")
+
+        resources = []
+        for position, record in enumerate(records, start=1):
+            try:
+                if not isinstance(record, dict):
+                    raise TypeError
+                # Resource.from_dict (models/resource.py) needs id, title, source, url,
+                # minutes, kind, tags and description; a missing key raises KeyError.
+                resource = Resource.from_dict(record)
+            except (KeyError, TypeError) as error:
+                raise DataFileError(
+                    f"Resource number {position} in the catalogue is incomplete."
+                ) from error
+
+            # from_dict only checks that the fields EXIST, not that they have the right type.
+            # Check once here, so a typo in the JSON is reported at start-up instead of
+            # crashing a search later.
+            if not (
+                isinstance(resource.id, int)
+                and isinstance(resource.title, str)
+                and isinstance(resource.source, str)
+                and isinstance(resource.url, str)
+                and isinstance(resource.kind, str)
+                and isinstance(resource.description, str)
+                and isinstance(resource.minutes, int)
+                and isinstance(resource.tags, list)
+                and all(isinstance(tag, str) for tag in resource.tags)
+            ):
+                raise DataFileError(f"Resource number {position} has a field of the wrong type.")
+
+            resources.append(resource)
+        return resources
 
     def search(self, keyword: str) -> list[Resource]:
-        """Search for resources that match the given keyword in their name or description.
-            Split the keyword into words, match each against title / tags / description, more matches
-            rank higher.
+        """Search titles, tags and descriptions and rank matching resources."""
+
+        # A resource that matches every word is preferred. If no resource matches every
+        # word, resources matching at least one word are returned as a fallback.
+        if not isinstance(keyword, str):
+            raise ValidationError("Please enter a keyword to search for.")
+
+        # validate_text (validators.py) strips spaces and enforces a length limit.
+        # It lets "" through (optional fields use it), so a blank search is rejected here.
+        keyword = validate_text(keyword, MAX_KEYWORD_LENGTH)
+        if not keyword:
+            raise ValidationError("Please enter a keyword to search for.")
+
+        # "Sleep, anxiety!" -> ["sleep", "anxiety"]. Repeated words do not add extra weight.
+        words = list(dict.fromkeys(re.findall(r"[a-z0-9']+", keyword.lower())))
+        if not words:
+            raise ValidationError("Please enter a keyword made of letters or numbers.")
+
+        scored = []
+        for resource in self._resources:
+            score, matched = self._score(resource, words)
+            if matched > 0:
+                scored.append((score, matched, resource))
+
+        full_matches = [item for item in scored if item[1] == len(words)]
+        chosen = full_matches or scored
+
+        # Most matching words first, then most points, then alphabetical. Putting the word count
+        # first means a resource matching two words always beats one matching a single word.
+        chosen.sort(key=lambda item: (-item[1], -item[0], item[2].title.lower(), item[2].id or 0))
+        return [resource for _score, _matched, resource in chosen]
+
+    @staticmethod
+    def _tokens(text: str) -> set[str]:
+        """Split text into lower-case words: "Panic attacks!" -> {"panic", "attacks"}."""
+        return set(re.findall(r"[a-z0-9']+", text.lower()))
+
+    @staticmethod
+    def _score(resource: Resource, words: list[str]) -> tuple[int, int]:
+        """Return (points, number of query words that matched) for one resource.
+
+        A query word matches when it is the START of a word in the text, so "breath" still
+        finds "breathing", but "thing" no longer matches inside "breathing". Each word earns
+        points in every place it matches: title, tags, description (once per field).
         """
-        raise NotImplementedError
+        title_words = ResourceService._tokens(resource.title)
+        tag_words = ResourceService._tokens(" ".join(resource.tags))
+        description_words = ResourceService._tokens(resource.description)
+
+        score = 0
+        matched = 0
+        for word in words:
+            points = 0
+            if any(token.startswith(word) for token in title_words):
+                points += TITLE_POINTS
+            if any(token.startswith(word) for token in tag_words):
+                points += TAG_POINTS
+            if any(token.startswith(word) for token in description_words):
+                points += DESCRIPTION_POINTS
+            if points:
+                matched += 1
+                score += points
+        return score, matched
 
     def open(self, resource: Resource) -> None:
         """Open the resource in the default web browser.
             webbrowser.open(resource.url)
         """
-        raise NotImplementedError
+        if not isinstance(resource.url, str) or not resource.url.lower().startswith(ALLOWED_URL_PREFIXES):
+            raise ValidationError("This resource does not have a valid web link.")
+
+        # webbrowser.open returns False (it does not raise) when no browser could be started,
+        # for example on a machine with no desktop. Tell the patient and show the link so
+        # they can copy it by hand.
+        if not webbrowser.open(resource.url):
+            raise AppError(f"Could not open a browser. You can copy this link instead: {resource.url}")
 
     def recommend(self, patient: Patient, recent_moods: list[MoodEntry]) -> list[Resource]:
         """Recommend resources based on the patient's recent moods.
-            
+
             For example, if the patient has been logging low moods, recommend resources that are tagged
             with "low mood" or "depression".
-            If the patient has been logging high moods, recommend resources that are tagged with "high 
+            If the patient has been logging high moods, recommend resources that are tagged with "high
             mood" or "happiness".
-        
+
             Extension. Map patient.conditions and recent moods to tags, rank by tag overlap, return the top 3.
         """
         raise NotImplementedError

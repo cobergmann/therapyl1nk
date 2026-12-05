@@ -37,3 +37,33 @@ DATE_FMT = "%Y-%m-%d"  # 2026-11-11
 DATETIME_FMT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49
 
 MAX_LEN_SPECIALISATION = 100  # an mhwp's specialisation can be 100 chars long
+
+# Stanley & Brown (2012) Safety Planning Intervention - Safety Plan Steps
+SAFETY_PLAN_STEPS = (
+    ("warning_signs", "Warning Signs",
+    "What thoughts, feelings, situations or behaviours tell you a crisis may be starting?"),
+    ("coping_strategies", "Internal Coping Strategies",
+    "What are some things you can do to take your mind off your problems without contacting another person?"),
+    ("social_contacts", "People and Social Settings that provide distraction", 
+    "Who and what social settings can help act as a distraction when you are feeling distressed?"),
+    ("people_to_contact", "People whom I can ask for help during a crisis", 
+    "Who are the people you can reach out to for support during a crisis?"), 
+    ("professional_contacts", "Professionals or professional services I can contact during a crisis",
+    "Who are the professionals or professional services you can reach out to for support during a crisis?"),
+    ("safe_environment", "Making the Environment Safer (Plans for Lethal Means Safety)",
+    "What steps can you take to make your environment safer and reduce access to lethal means?"),
+    ("reasons_for_living", "The one thing that is most important to me and worth living for is",
+    "What is the one thing that is most important to you and worth living for?")
+
+)
+
+SAFETY_ITEM_MAX_LEN = 200  # max characters in one item (one line) of a safety plan step
+
+CRISIS_TEXT = (
+    "If you are in crisis or are worried about your safety, please reach out to someone immediately. You can also contact one of the following services for support:\n"
+    "If there is an immediate risk to life or serious danger, call 999 or go to A&E.\n"
+    "NHS 111 - select the mental health option: 24/7 advice and access to local crisis services.\n"
+    "Samaritans: call 116 123 - if you're having a difficult time, it's free and 24/7.\n"
+    "Shout: text SHOUT to 85258 - free, 24/7 support for people in crisis.\n"
+    "National Suicide Prevention Helpline - 0800 587 0800 or 0800 689 0880: Open from 6pm until midnight."
+)

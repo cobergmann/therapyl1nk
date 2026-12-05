@@ -1,0 +1,98 @@
+from datetime import datetime, date, time, timedelta
+from app.services.booking import BookingService, Slot
+
+
+def show_week(booking: BookingService, mhwp_id: int, week_start: date):
+    while True:
+        slots = booking.week_slots(mhwp_id, week_start)
+        calendar = render_week(slots, week_start)
+        print(calendar)
+
+        choice = pick_slot(slots, week_start)
+
+        if choice == "N":
+            week_start += timedelta(days=7)
+
+        elif choice == "P":
+            week_start -= timedelta(days=7)
+
+        elif choice == "Q":
+            return None
+
+        else:
+            return choice
+
+def render_week(slots: list[Slot], week_start: date) -> str:
+    """Render a week of slots as a table."""
+    monday = week_start - timedelta(days=week_start.weekday())
+    friday = monday + timedelta(days=4)
+
+    title = f"      Week from {monday:%d.%m.%Y} to {friday:%d.%m.%Y}\n"
+
+    calendar = "         M      T      W      T      F\n"
+
+    symbols = []
+    for slot in slots:
+        if slot.status == "past":
+            symbols.append("P")
+        elif slot.status == "requested":
+            symbols.append("R")
+        elif slot.status == "confirmed":
+            symbols.append("C")
+        else:
+            symbols.append("-")
+
+    for hour in range (9,17):
+        x = (hour - 9)
+        
+        calendar += f"{hour}:00  "
+
+        for day in range (5):
+            calendar += f"[ {symbols[x]} ]  "
+            x = x+8
+
+        calendar += "\n"
+
+    return title + calendar
+
+
+def pick_slot(slots: list[Slot], week_start: date):
+    while True:
+        user_date = input(
+            "Enter appointment date (DD.MM.YYYY), N = Next week, P = Previous week, Q = Back: "
+        ).strip()
+
+        if user_date.upper() in ("N", "P", "Q"):
+            return user_date.upper()
+
+        user_hour = input("Enter appointment hour (9-16): ")
+
+        try:
+            user_datetime = datetime.strptime(
+                user_date + " " + user_hour,
+                "%d.%m.%Y %H"
+            )
+        except ValueError:
+            print("Invalid date or hour. Please try again.")
+            continue
+
+        if user_datetime.hour not in range(9, 17):
+            print("Appointments must start between 9:00 and 16:00.")
+            continue
+
+        selected_slot = None
+
+        for slot in slots:
+            if slot.start == user_datetime:
+                selected_slot = slot
+                break
+
+        if selected_slot is None:
+            print("This appointment is not in the displayed week. Try again.")
+            continue
+
+        if selected_slot.status != "free":
+            print("This appointment is not available. Try again.")
+            continue
+
+        return selected_slot

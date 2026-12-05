@@ -9,6 +9,7 @@ from pathlib import Path
 from app.cli import prompts
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.services.analytics import format_trend_summary
+from app.cli import records_menu
 from app.services.auth import Session
 from app.utils import errors
 from app.utils.constants import DATETIME_FMT, MOOD_LEVELS
@@ -55,7 +56,11 @@ def action_requests(session: Session, s: Services) -> None:
 
 def action_records(session: Session, s: Services) -> None:
     """M-c / M-d. Open a patient record."""
-    prompts.info("coming soon")
+    service = getattr(s, "mhwp", None)
+    if service is None:
+        prompts.info("Patient records are unavailable.")
+        return
+    records_menu.run(service)
 
 
 def action_dashboard(session: Session, s: Services) -> None:

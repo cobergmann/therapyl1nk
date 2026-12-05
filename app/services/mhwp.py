@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.models.user import Patient
+from app.services.assessment import AssessmentService, reliable_changes
 from app.services.base import BaseService
 from app.utils.dates import today_str
 from app.utils.errors import NotFound, PermissionDenied, ValidationError
@@ -9,11 +10,12 @@ from app.utils.validators import validate_conditions, validate_text
 
 
 class MHWPService(BaseService):
+    def __init__(self, repo, session) -> None:
+        super().__init__(repo, session)
+        self._require_role("mhwp")
 
     def _allocated_patient(self, patient_id: int) -> Patient:
         """Get a patient only if they are allocated to this MHWP."""
-        self._require_role("mhwp")
-
         data = self.repo.get("users", patient_id)
 
         if data is None or data.get("role") != "patient":
@@ -54,21 +56,40 @@ class MHWPService(BaseService):
         self._require_active()
         patient = self._allocated_patient(patient_id)
 
+        patient.conditions = self._validated_conditions(conditions)
+
+        self.repo.update("users", patient.to_dict())
+
+        return patient
+
+    def add_conditions(
+        self, patient_id: int, conditions: list[str]
+    ) -> Patient:
+        """Add conditions for an allocated patient, keeping existing ones."""
+        self._require_active()
+        patient = self._allocated_patient(patient_id)
+        additions = self._validated_conditions(conditions)
+
+        if additions:
+            patient.conditions = validate_conditions(
+                [*patient.conditions, *additions]
+            )
+        else:
+            patient.conditions = []
+
+        self.repo.update("users", patient.to_dict())
+
+        return patient
+
+    @staticmethod
+    def _validated_conditions(conditions: list[str]) -> list[str]:
         if not isinstance(conditions, list) or any(
             not isinstance(condition, str) for condition in conditions
         ):
             raise ValidationError(
                 "Conditions must be a list of condition names."
             )
-
-        validated = validate_conditions(conditions)
-
-        # Remove duplicates while keeping the original order.
-        patient.conditions = list(dict.fromkeys(validated))
-
-        self.repo.update("users", patient.to_dict())
-
-        return patient
+        return validate_conditions(conditions) if conditions else []
 
     def add_note(self, patient_id: int, text: str) -> Patient:
         """Append a dated, attributed note to a patient's record."""
@@ -113,14 +134,10 @@ class MHWPService(BaseService):
             reverse=True,
         )[:5]
 
-        assessments = sorted(
-            self.repo.find(
-                "assessments",
-                patient_id=patient.id
-            ),
-            key=lambda entry: entry.get("taken_at", ""),
-            reverse=True,
+        assessment_history = AssessmentService(self.repo, self.session).history(
+            patient.id
         )
+        assessments = [assessment.to_dict() for assessment in assessment_history]
 
         # Return only details needed by the records menu.
         # Never expose password hashes or salts.
@@ -128,7 +145,7 @@ class MHWPService(BaseService):
             "patient": {
                 "id": patient.id,
                 "username": patient.username,
-                "full_name": patient.full_name,
+                "full_name": patient.full_name(),
                 "email": patient.email,
                 "emergency_email": patient.emergency_email,
                 "mhwp_id": patient.mhwp_id,
@@ -137,4 +154,5 @@ class MHWPService(BaseService):
             "notes": list(patient.notes),
             "recent_moods": recent_moods,
             "assessments": assessments,
+            "reliable_changes": reliable_changes(assessment_history),
         }

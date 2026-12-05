@@ -1264,5 +1264,45 @@
       "recovery support"
     ],
     "description": "A visualisation practice to reshape behaviours and mindset in eating disorder recovery, which you can also use in the moment to resist a behaviour."
+  },
+  {
+    "id": 50,
+    "title": "Five-Minute Morning Practice On Gratitude",
+    "source": "insighttimer.com",
+    "url": "https://insighttimer.com/julieelagrace/guided-meditations/five-minute-morning-meditation-on-gratitude",
+    "minutes": 5,
+    "kind": "audio",
+    "tags": ["gratitude", "happiness", "high mood", "morning meditation", "morning routine", "mornings", "breathing awareness", "visualization", "self gratitude", "wellbeing", "guided meditation"],
+    "description": "A short guided morning practice that starts the day with gratitude for your life, body and surroundings."
+  },
+  {
+    "id": 51,
+    "title": "Loving You",
+    "source": "insighttimer.com",
+    "url": "https://insighttimer.com/lisayoung/guided-meditations/loving-all-of-yourself-2",
+    "minutes": 16,
+    "kind": "audio",
+    "tags": ["self love", "self acceptance", "self compassion", "compassion", "loving kindness", "emotional healing", "presence", "visualization", "music", "guided meditation", "high mood", "happiness"],
+    "description": "A guided practice with music for letting go of self-judgement and old stories, and accepting yourself as you are right now."
+  },
+  {
+    "id": 52,
+    "title": "Morning Meditation For Positivity, Joy And Intention",
+    "source": "insighttimer.com",
+    "url": "https://insighttimer.com/susimcwilliam/guided-meditations/morning-meditation-for-positivity-joy-and-intention",
+    "minutes": 6,
+    "kind": "audio",
+    "tags": ["positivity", "joy", "happiness", "high mood", "morning meditation", "mornings", "intention setting", "intentions", "breathing", "breathing awareness", "body awareness", "positive affirmations", "visualization", "guided meditation"],
+    "description": "A short guided morning practice using the breath to build joy and set a positive intention for the day."
+  },
+  {
+    "id": 53,
+    "title": "Sense and Savor Walk",
+    "source": "insighttimer.com",
+    "url": "https://insighttimer.com/kathleencator/guided-meditations/sense-and-savor-walk",
+    "minutes": 3,
+    "kind": "audio",
+    "tags": ["savoring", "walking", "nature", "joy", "happiness", "high mood", "awareness", "senses", "sensory awareness", "nature connection", "mindful walking", "guided meditation"],
+    "description": "A short guided walk that builds happiness by paying attention to pleasant experiences through your senses."
   }
 ]

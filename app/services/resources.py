@@ -31,6 +31,7 @@ HIGH_MOOD_MIN = 5       # average at or above this -> high-mood tags
 
 LOW_MOOD_TAGS = {"low mood", "depression"}
 HIGH_MOOD_TAGS = {"high mood", "happiness"}
+GENERAL_TAGS = {"mindfulness", "relaxation", "breathing", "guided meditation"}
 
 class ResourceService:
     """Read only, no session needed"""
@@ -184,13 +185,12 @@ class ResourceService:
            names, so "Anxiety" simply becomes "anxiety".
         2. Mood -> tags: average the recent mood levels; a low average wants LOW_MOOD_TAGS,
            a high average wants HIGH_MOOD_TAGS, anything in between adds nothing.
-        3. Rank by tag overlap: a resource scores one point per wanted tag it carries
-           (exact tag match, unlike search() which matches word starts). More matching
-           tags -> higher rank. Resources with no overlap are never recommended.
+        3. Rank by exact tag overlap. If no personalized tags match, fall back to broadly
+           applicable mindfulness, relaxation, and breathing resources.
         4. Ties are broken by title then id, so the result is the same on every run.
 
-        Returns [] when the patient has no conditions and no recent moods. Read only; the
-        menu decides how to show the result.
+        If no personalized tags match, falls back to broadly applicable mindfulness,
+        relaxation, and breathing resources. Read only; the menu decides how to show the result.
         """
         wanted = {condition.strip().lower() for condition in patient.conditions}
 
@@ -201,14 +201,17 @@ class ResourceService:
             elif average >= HIGH_MOOD_MIN:
                 wanted |= HIGH_MOOD_TAGS
 
-        if not wanted:
-            return []
-
         scored = []
         for resource in self._resources:
             overlap = len({tag.lower() for tag in resource.tags} & wanted)
             if overlap > 0:
                 scored.append((overlap, resource))
+
+        if not scored:
+            for resource in self._resources:
+                overlap = len({tag.lower() for tag in resource.tags} & GENERAL_TAGS)
+                if overlap > 0:
+                    scored.append((overlap, resource))
 
         scored.sort(key=lambda item: (-item[0], item[1].title.lower(), item[1].id or 0))
         return [resource for _overlap, resource in scored[:RECOMMEND_COUNT]]

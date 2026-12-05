@@ -213,6 +213,20 @@ class TestResourceRecommendations(ResourceServiceTestCase):
         )
         self.assertEqual(recommended, [])
 
+    def test_falls_back_to_general_exercises_when_no_personalized_match_exists(self):
+        service = self.write_catalog([
+            resource_data(1, "Gentle Breathing", ["breathing", "relaxation"]),
+            resource_data(2, "Mindful Pause", ["mindfulness"]),
+        ])
+
+        recommended = service.recommend(
+            Patient("patient3", "Jo", "Brown", "jo@example.com"),
+            [],
+        )
+
+        self.assertEqual([resource.title for resource in recommended],
+                         ["Gentle Breathing", "Mindful Pause"])
+
     def test_more_matching_tags_rank_higher(self):
         # Depression Support carries 2 wanted tags (low mood, depression); Calm Breathing only 1.
         patient = Patient("p4", "Al", "Lee", "al@example.com", conditions=["Anxiety"], user_id=4)

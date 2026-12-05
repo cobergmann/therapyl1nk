@@ -9,6 +9,8 @@ from unittest import mock
 from app.cli import patient_menu
 from app.cli.prompts import Back
 from app.services.resources import ResourceService
+from app.models.resource import Resource
+from app.utils.errors import AppError
 
 SAMPLE = [
     {"id": 1, "title": "Body Scan for Sleep", "source": "example.com", "url": "https://example.com/a",
@@ -84,9 +86,35 @@ class TestMeditationSearchMenu(unittest.TestCase):
         printed = io.StringIO()
         services = mock.Mock()
         services.patient.user.is_disabled = False
+        services.resources = None   # no catalogue: exercises-for-today stays silent
         with mock.patch("builtins.input", side_effect=["0"]), redirect_stdout(printed):
             patient_menu.run(services)
         self.assertIn("Meditation resources", printed.getvalue())
+
+    def test_patient_menu_opens_with_exercises_for_today(self):
+        printed = io.StringIO()
+        services = mock.Mock()
+        services.patient.user.is_disabled = False
+        services.patient.list_moods.return_value = []
+        services.resources.recommend.return_value = [
+            Resource("Calm Breathing", "insighttimer.com", "https://example.com/a", 10, "audio",
+                     ["anxiety"], "d", 1)
+        ]
+        with mock.patch("builtins.input", side_effect=["0"]), redirect_stdout(printed):
+            patient_menu.run(services)
+        self.assertIn("Exercises for today", printed.getvalue())
+        self.assertIn("Calm Breathing", printed.getvalue())
+
+    def test_exercises_for_today_never_block_the_menu(self):
+        printed = io.StringIO()
+        services = mock.Mock()
+        services.patient.user.is_disabled = False
+        services.patient.list_moods.return_value = []
+        services.resources.recommend.side_effect = AppError("catalogue problem")
+        with mock.patch("builtins.input", side_effect=["0"]), redirect_stdout(printed):
+            patient_menu.run(services)
+        self.assertIn("PATIENT MENU", printed.getvalue())
+        self.assertNotIn("Exercises for today", printed.getvalue())
 
     def test_long_resource_titles_are_shortened_in_result_tables(self):
         title = "A" * 120

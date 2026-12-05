@@ -25,6 +25,13 @@ MAX_KEYWORD_LENGTH = 100
 # to open anything other than a normal web page (for example file:// would be unsafe).
 ALLOWED_URL_PREFIXES = ("http://", "https://")
 
+RECOMMEND_COUNT = 3     # plan: "exercises for today" shows 3
+LOW_MOOD_MAX = 3        # average at or below this -> low-mood tags (scale is 1-6)
+HIGH_MOOD_MIN = 5       # average at or above this -> high-mood tags
+
+LOW_MOOD_TAGS = {"low mood", "depression"}
+HIGH_MOOD_TAGS = {"high mood", "happiness"}
+
 class ResourceService:
     """Read only, no session needed"""
 
@@ -171,13 +178,37 @@ class ResourceService:
             raise AppError(f"Could not open a browser. You can copy this link instead: {resource.url}")
 
     def recommend(self, patient: Patient, recent_moods: list[MoodEntry]) -> list[Resource]:
-        """Recommend resources based on the patient's recent moods.
+        """Recommend up to RECOMMEND_COUNT resources for this patient (extension).
 
-            For example, if the patient has been logging low moods, recommend resources that are tagged
-            with "low mood" or "depression".
-            If the patient has been logging high moods, recommend resources that are tagged with "high
-            mood" or "happiness".
+        1. Conditions -> tags: the catalogue's condition tags are the lower-case CONDITIONS
+           names, so "Anxiety" simply becomes "anxiety".
+        2. Mood -> tags: average the recent mood levels; a low average wants LOW_MOOD_TAGS,
+           a high average wants HIGH_MOOD_TAGS, anything in between adds nothing.
+        3. Rank by tag overlap: a resource scores one point per wanted tag it carries
+           (exact tag match, unlike search() which matches word starts). More matching
+           tags -> higher rank. Resources with no overlap are never recommended.
+        4. Ties are broken by title then id, so the result is the same on every run.
 
-            Extension. Map patient.conditions and recent moods to tags, rank by tag overlap, return the top 3.
+        Returns [] when the patient has no conditions and no recent moods. Read only; the
+        menu decides how to show the result.
         """
-        raise NotImplementedError
+        wanted = {condition.strip().lower() for condition in patient.conditions}
+
+        if recent_moods:
+            average = sum(mood.level for mood in recent_moods) / len(recent_moods)
+            if average <= LOW_MOOD_MAX:
+                wanted |= LOW_MOOD_TAGS
+            elif average >= HIGH_MOOD_MIN:
+                wanted |= HIGH_MOOD_TAGS
+
+        if not wanted:
+            return []
+
+        scored = []
+        for resource in self._resources:
+            overlap = len({tag.lower() for tag in resource.tags} & wanted)
+            if overlap > 0:
+                scored.append((overlap, resource))
+
+        scored.sort(key=lambda item: (-item[0], item[1].title.lower(), item[1].id or 0))
+        return [resource for _overlap, resource in scored[:RECOMMEND_COUNT]]

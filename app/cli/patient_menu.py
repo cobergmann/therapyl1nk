@@ -71,6 +71,8 @@ def run(s: Services) -> None:
         # Disabled users CAN log in (brief), but every write is refused by the service.
         warn("Your account is disabled. You can view your data but cannot change anything.")
 
+    _show_exercises_for_today(s)
+    
     _menu_loop(
         "PATIENT MENU",
         {
@@ -86,6 +88,28 @@ def run(s: Services) -> None:
     )
 
 #helpers
+RECENT_MOOD_DAYS = 7    # "recent" moods for recommendations = the last week
+
+
+def _show_exercises_for_today(s: Services) -> None:
+    """Print up to 3 recommended exercises when the patient menu opens (extension).
+
+    Never blocks the menu: with no catalogue, no matches, or any AppError, it prints nothing.
+    """
+    if s.resources is None:
+        return
+    try:
+        picks = s.resources.recommend(s.patient.user, s.patient.list_moods(RECENT_MOOD_DAYS))
+    except AppError:
+        return
+    if not picks:
+        return
+    info("Exercises for today:")
+    for resource in picks:
+        print(f"  - {_shorten(resource.title, MAX_TITLE_LENGTH)} ({resource.source}, {resource.minutes} min)")
+    print("  Open Meditation resources (option 6) to search for more.")
+    print()
+
 def _mood_label( level: int) -> str:
     """Displays mood level with colour name"""
     name, colour  = MOOD_LEVELS[level]     # MOOD_LEVELS values are (name, colour) tuples

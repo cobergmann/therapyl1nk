@@ -22,7 +22,7 @@ from app.cli.prompts import (
 from app.cli import assessment_menu
 from app.cli import safety_menu
 
-from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
+from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
 from app.utils.errors import AlreadyExists, AppError
 
@@ -178,6 +178,9 @@ def log_mood_action(s:Services) -> None:
             return
         entry = s.patient.log_mood(level, comment, overwrite=True)
         ok(f"Updated: {entry.date}  {_mood_label(entry.level)}")
+    message = s.patient.crisis_check(entry.level)  # returns None if not a crisis, else the CRISIS_TEXT
+    if message is not None:
+        warn(message)
 
 def mood_history_action(s: Services) -> None:
     moods = s.patient.list_moods()                    # newest first, last 30 days incl. today

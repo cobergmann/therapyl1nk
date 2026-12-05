@@ -34,10 +34,10 @@ class SafetyService(BaseService):
         plan = self.get_plan()
         if plan is None:
             plan = SafetyPlan(self.user.id, cleaned)
-            plan.id = self.repo.add("safety_plans", plan.to_dict())
+            plan.id = self.repo.add("safety_plans", plan.to_dict(), actor=self.user)
         else:
             plan.steps = cleaned
-            self.repo.update("safety_plans", plan.to_dict())
+            self.repo.update("safety_plans", plan.to_dict(), actor=self.user)
         return plan
 
     def _cleaned(self, steps):

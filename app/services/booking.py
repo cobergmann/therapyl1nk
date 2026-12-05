@@ -119,7 +119,7 @@ class BookingService(BaseService):
             end=(start + timedelta(hours=1)).isoformat(),
             status="REQUESTED")
 
-        new_id = self.repo.add("appointments", appointment.to_dict())
+        new_id = self.repo.add("appointments", appointment.to_dict(), actor=self.user)
         
         appointment.id = new_id
         return appointment
@@ -147,7 +147,7 @@ class BookingService(BaseService):
         appointment_data["cancelled_by"] = self.user.id
         appointment_data["reason"] = reason
 
-        self.repo.update("appointments", appointment_data)
+        self.repo.update("appointments", appointment_data, actor=self.user)
 
         appointment = Appointment.from_dict(appointment_data)
         self._notify(appointment, "cancelled")
@@ -174,7 +174,7 @@ class BookingService(BaseService):
             raise InvalidState("Only requested appointments can be confirmed.")
     
         appointment_data["status"] = "CONFIRMED"
-        self.repo.update("appointments", appointment_data)
+        self.repo.update("appointments", appointment_data, actor=self.user)
 
         appointment = Appointment.from_dict(appointment_data)
         self._notify(appointment, "confirmed")
@@ -271,7 +271,7 @@ class BookingService(BaseService):
             end=(new_start + timedelta(hours=1)).isoformat(),
             status="REQUESTED")
 
-        new_id = self.repo.add("appointments", appointment.to_dict())
+        new_id = self.repo.add("appointments", appointment.to_dict(), actor=self.user)
         
         appointment.id = new_id
 
@@ -280,7 +280,7 @@ class BookingService(BaseService):
         appointment_data["cancelled_by"] = self.user.id
         appointment_data["reason"] = "Rescheduled"
 
-        self.repo.update("appointments", appointment_data)
+        self.repo.update("appointments", appointment_data, actor=self.user)
 
         self._notify(
             appointment, "rescheduled", previous_start=previous_start
@@ -363,7 +363,7 @@ class BookingService(BaseService):
         if not isinstance(patient, Patient) or not isinstance(mhwp, MHWP):
             raise NotFound("Could not find both appointment email recipients.")
         self.last_notification_statuses = self.email_service.notify_appointment(
-            appt, event, patient, mhwp, previous_start=previous_start
+            appt, event, patient, mhwp, previous_start=previous_start, actor=self.user
         )
 
 

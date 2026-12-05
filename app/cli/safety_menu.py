@@ -19,7 +19,7 @@ def run(s: Services) -> None:
             0: "Back"
         })
         try:
-            choice = ask_int("Choose [0-3, q to go back]: ", 0, 3)
+            choice = ask_int("Choose [0-3]: ", 0, 3)
         except Back:
             return
         if choice == 0:
@@ -105,7 +105,7 @@ def _remove_item(s: Services) -> None:
     for step in SAFETY_PLAN_STEPS:
         titles.append(step[1])
     step_index = ask_choice(
-        "Which step to remove an item from? [q to go back]: ",
+        "Which step to remove an item from? [0 to go back]: ",
         titles
     )
     key = SAFETY_PLAN_STEPS[step_index][0]
@@ -114,7 +114,7 @@ def _remove_item(s: Services) -> None:
         info("This step has no items.")
         return
     item_index = ask_choice(
-        "Which item do you want to remove? [q to go back]: ",
+        "Which item do you want to remove? [0 to go back]: ",
         items
     )
     removed_item = items.pop(item_index)

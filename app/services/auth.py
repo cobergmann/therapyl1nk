@@ -41,5 +41,5 @@ class AuthService:
         while self.repo.get_user_by_username(user.role + str(number)) is not None:
             number += 1
         user.username = user.role + str(number)
-        user.id = self.repo.add("users", user.to_dict())
+        user.id = self.repo.add("users", user.to_dict(), actor=user)
         return user

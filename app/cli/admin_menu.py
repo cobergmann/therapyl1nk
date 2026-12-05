@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from app.cli import prompts
 from app.services.auth import Session
 from app.utils import errors
@@ -24,6 +26,7 @@ from app.cli.prompts import (
 )
 from app.utils.errors import AppError
 from app.utils.constants import MAX_LEN_SPECIALISATION
+from app.utils.dates import human
 
 if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
@@ -37,6 +40,7 @@ def run(s: Services) -> None:
         3: ("Disable / enable a user", set_disabled_action),
         4: ("Delete a user", delete_action),
         5: ("Summary", action_summary),
+        6: ("Audit log", audit_log_action),
         0: ("Log out", None),
     }
 
@@ -52,11 +56,8 @@ def run(s: Services) -> None:
                 min(action_menu),
                 max(action_menu),
             )
-        except (
-            Back
-        ):  # quickfix: "q" for back is not accepted; handle similiar ot other letters instead
-            warn("Please enter a whole number.")
-            continue
+        except Back:
+            return
         if choice == 0:
             return
         try:
@@ -72,7 +73,7 @@ def allocate_action(s: Services):
     mhwps = s.admin.list_mhwps()
     mhwp_names = {mhwp.id: f"Dr {mhwp.first_name} {mhwp.last_name}" for mhwp in mhwps}
     selected_patient_index = ask_choice(
-        f"Which patient? [1-{len(patients)}, q to go back]: ",
+        f"Which patient? [1-{len(patients)}, 0 to go back]: ",
         [
             f"{patient.username} {patient.first_name} {patient.last_name}    ->  {mhwp_names.get(patient.mhwp_id,'(unallocated)')}"
             for patient in patients
@@ -84,7 +85,7 @@ def allocate_action(s: Services):
         if not resume:
             return
     selected_mhwp_index = ask_choice(
-        f"Allocate {selected_patient.first_name} {selected_patient.last_name} to? [1-{len(mhwps)}, q to go back]: ",
+        f"Allocate {selected_patient.first_name} {selected_patient.last_name} to? [1-{len(mhwps)}, 0 to go back]: ",
         [f"{mhwp.username}    Dr {mhwp.first_name} {mhwp.last_name}" for mhwp in mhwps],
     )
     selected_mhwp = mhwps[selected_mhwp_index]
@@ -116,13 +117,13 @@ def edit_user_action(s: Services):
     }
     all_users = s.admin.list_patients() + s.admin.list_mhwps()
     selected_user_index = ask_choice(
-        f"Which user? [1-{len(all_users)}, q to go back]: ",
+        f"Which user? [1-{len(all_users)}, 0 to go back]: ",
         [f"{user.first_name} {user.last_name}, {user.role}" for user in all_users],
     )
     selected_user = all_users[selected_user_index].to_dict()
     print(f"Editing {selected_user['first_name']} {selected_user['last_name']}")
     changes = {}
-    print("Press enter to keep a value, q to cancel")
+    print("Press enter to keep a value, 0 to cancel")
     for label, attribute, handler in editable_attributes[selected_user["role"]]:
         current_value = selected_user[attribute]
         change = handler(
@@ -141,7 +142,7 @@ def edit_user_action(s: Services):
 def set_disabled_action(s: Services):
     all_users = s.admin.list_patients() + s.admin.list_mhwps()
     selected_user_index = ask_choice(
-        f"Which user? [1-{len(all_users)}, q to go back]: ",
+        f"Which user? [1-{len(all_users)}, 0 to go back]: ",
         [
             f"{user.first_name} {user.last_name}, {user.role} [{'disabled' if user.is_disabled else 'enabled'}]"
             for user in all_users
@@ -157,7 +158,7 @@ def set_disabled_action(s: Services):
 def delete_action(s: Services):
     users = s.admin.list_patients() + s.admin.list_mhwps()
     selected_index = ask_choice(
-        f"Which user? [1-{len(users)}, q to go back]: ",
+        f"Which user? [1-{len(users)}, 0 to go back]: ",
         [f"{user.username} {user.first_name} {user.last_name} ({user.role})" for user in users],
     )
     selected = users[selected_index]
@@ -171,6 +172,26 @@ def delete_action(s: Services):
     ok(f"{selected.full_name()} has been deleted.")
     
     
+
+def audit_log_action(s: Services) -> None:
+    entries = s.admin.audit_history()
+    if not entries:
+        info("No audit entries yet.")
+        return
+
+    print("\nAUDIT LOG (newest first)")
+    page_size = 20
+    for start in range(0, len(entries), page_size):
+        for entry in entries[start:start + page_size]:
+            try:
+                # Also accept UTC timestamps saved by the earlier audit implementation.
+                timestamp = human(datetime.fromisoformat(entry["timestamp"]).astimezone())
+            except ValueError as error:
+                raise errors.DataFileError("The audit log contains an invalid timestamp.") from error
+            print(f"{timestamp} | {entry['actor']} | {entry['description']}")
+        if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
+            return
+
 
 def action_summary(s: Services) -> None:
     """A-e. Print this week's patient, MHWP and booking summary."""

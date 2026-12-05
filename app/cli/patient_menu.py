@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 # cli/prompts.py (P2) is the ONLY place that calls input(). Every ask_* function loops until
-# the answer is valid, returns None for a skipped optional prompt, and raises Back on "q".
+# the answer is valid, returns None for a skipped optional prompt, and raises Back on "0".
 from app.cli.prompts import (
     Back,
     ask_email,
@@ -19,10 +19,12 @@ from app.cli.prompts import (
     show_table,
     warn,
 )
+
+from app.services.analytics import format_trend_summary
 from app.cli import assessment_menu
 from app.cli import safety_menu
 
-from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
+from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
 from app.utils.errors import AlreadyExists, AppError
 
@@ -36,7 +38,7 @@ if TYPE_CHECKING:
 
 #MENU LOOP
 def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
-    """Shows a numberred menunutil user picks 0/types 'q'
+    """Shows a numbered menu until the user picks 0.
 
     action_menu maps number to (label,handler). Handler is a func that takes the Services bundle.
     0 has no handler, means "go back"/"quit" (log out on main menu)
@@ -50,14 +52,14 @@ def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
                 max(action_menu),
             )
         except Back:
-            return                      # "q" = same as 0: back one level
+            return                      # 0 goes back one level
         if choice == 0:
             return
 
         try:
             action_menu[choice][1](s)   # call the handler for this number
         except Back:
-            continue                    # user typed q inside the action: show the menu again
+            continue                    # user typed 0 inside the action: show the menu again
         except AppError as error:
             # Every business error (validation, permission, not found, damaged file...)
             # subclasses AppError (utils/errors.py), so ONE except covers them all.
@@ -72,6 +74,8 @@ def run(s: Services) -> None:
         # Disabled users CAN log in (brief), but every write is refused by the service.
         warn("Your account is disabled. You can view your data but cannot change anything.")
 
+    _show_exercises_for_today(s)
+    
     _menu_loop(
         "PATIENT MENU",
         {
@@ -96,6 +100,28 @@ def resources_menu_action(s: Services) -> None:
     meditation_search_action(s)
 
 #helpers
+RECENT_MOOD_DAYS = 7    # "recent" moods for recommendations = the last week
+
+
+def _show_exercises_for_today(s: Services) -> None:
+    """Print up to 3 recommended exercises when the patient menu opens (extension).
+
+    Never blocks the menu: with no catalogue, no matches, or any AppError, it prints nothing.
+    """
+    if s.resources is None:
+        return
+    try:
+        picks = s.resources.recommend(s.patient.user, s.patient.list_moods(RECENT_MOOD_DAYS))
+    except AppError:
+        return
+    if not picks:
+        return
+    info("Exercises for today:")
+    for resource in picks:
+        print(f"  - {_shorten(resource.title, MAX_TITLE_LENGTH)} ({resource.source}, {resource.minutes} min)")
+    print("  Open Meditation resources (option 6) to search for more.")
+    print()
+
 def _mood_label( level: int) -> str:
     """Displays mood level with colour name"""
     name, colour  = MOOD_LEVELS[level]     # MOOD_LEVELS values are (name, colour) tuples
@@ -130,7 +156,7 @@ def profile_action(s: Services) -> None:
     if _refuse_if_disabled(s):
         return
 
-    print("Press Enter to keep a value, q to cancel, or type a new value.")
+    print("Press Enter to keep a value, 0 to cancel, or type a new value.")
     fields = [
         ("First name", "first_name", ask_name),
         ("Last name", "last_name", ask_name),
@@ -161,6 +187,7 @@ def mood_menu_action(s: Services) -> None:
         {
             1: ("Log today's mood", log_mood_action),
             2: ("View my mood history", mood_history_action),
+            3: ("Mood trend", mood_trend_action),
             0: ("Back", None),
         },
         s,
@@ -174,7 +201,7 @@ def log_mood_action(s:Services) -> None:
     for level in sorted(MOOD_LEVELS, reverse = True):     # 6 down to 1, best first
         print(f"    {level}  {_mood_label(level)}")
     lowest, highest = min(MOOD_LEVELS), max(MOOD_LEVELS)
-    level = ask_int(f"Your mood [{lowest}-{highest}, q to go back]: ", lowest, highest)
+    level = ask_int(f"Your mood [{lowest}-{highest}, 0 to go back]: ", lowest, highest)
     comment = ask_text("Comment (optional, Enter to skip): ", optional=True, max_len=500)
 
     try:
@@ -190,6 +217,25 @@ def log_mood_action(s:Services) -> None:
             return
         entry = s.patient.log_mood(level, comment, overwrite=True)
         ok(f"Updated: {entry.date}  {_mood_label(entry.level)}")
+    message = s.patient.crisis_check(entry.level)  # returns None if not a crisis, else the CRISIS_TEXT
+    if message is not None:
+        warn(message)
+        status = s.patient.notify_mhwp_of_crisis(entry)  # send email to the MHWP if the patient has one
+        if status == "sent":
+            info("Your MHWP has been notified of your low mood. They will reach out to you soon.")
+        elif status == "outbox":
+            warn("Your MHWP could not be notified right now. Please contact them directly, or use one of the services above.")
+
+def mood_trend_action(s: Services) -> None:
+    """Show the 7-day and 30-day averages, the longest low streak, and the trend."""
+    analytics = getattr(s, "analytics", None)
+    if analytics is None:
+        info("Mood trend is unavailable.")
+        return
+    summary = analytics.patient_summary(s.patient.user.id)
+    print(format_trend_summary(summary))
+    pause()
+
 
 def mood_history_action(s: Services) -> None:
     moods = s.patient.list_moods()                    # newest first, last 30 days incl. today
@@ -276,7 +322,7 @@ def meditation_search_action(s: Services) -> None:
     print("These are general wellbeing exercises, not medical advice or a replacement for professional care.")
 
     while True:
-        keyword = ask_text("Search [q to go back]: ", max_len=100) # q raises Back -> menu loop
+        keyword = ask_text("Search [0 to go back]: ", max_len=100) # 0 raises Back -> menu loop
         try:
             results = s.resources.search(keyword)
         except AppError as error:

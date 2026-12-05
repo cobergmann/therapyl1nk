@@ -5,17 +5,22 @@ from app.services.base import BaseService
 from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
 from app.models.user import MHWP, Patient, user_from_dict
-from app.utils.constants import DATE_FMT
+from app.utils.constants import DATE_FMT, CRISIS_TEXT
 from app.utils.dates import date_from_str, now_str, today_str
 from app.utils.errors import AlreadyExists, NotFound, ValidationError
 from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
+from pathlib import Path
+from app.services.email import EmailService
 
 
 class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo, self.session, self.user, self._require_role, self._require_active
-    def __init__(self, repo, session):
+    def __init__(self, repo, session, email_service=None):
         super().__init__(repo, session) #Runs parent constructor first from BS
         self._require_role("patient") #BS.require_role raises PermissionDenied unless self.user.role == "patient"
                                       #User.role comes from Role class attr in models.users. Stops admin/MHWP from using patient-only features.
+        project_dir = Path(repo.data_folder).resolve().parent
+        self.email_service = email_service or EmailService(repo, project_dir / "config.json", project_dir / "outbox")
+
 
     def update_profile(self, first_name=None, last_name=None, email=None, emergency_email=None) -> Patient:
         """Update the profile of the patient with the provided information. If a field is not provided,
@@ -49,7 +54,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         for field, value in changes.items():
             setattr(patient, field, value)  #Apply validated changes.
 
-        self.repo.update("users", patient.to_dict()) #Persist. Turn patient obj to dict. Checks and saves updates to user.json atomically.
+        self.repo.update("users", patient.to_dict(), actor=self.user) #Persist. Turn patient obj to dict. Checks and saves updates to user.json atomically.
 
         for field, value in changes.items():
             setattr(self.user, field, value)   #Update in-mem session user.
@@ -81,7 +86,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         if existing is not None: # overwrite=True: change the SAME record (keeps its id, so still one row per day).
             existing.level = level
             existing.comment = comment
-            self.repo.update("moods", existing.to_dict())
+            self.repo.update("moods", existing.to_dict(), actor=self.user)
             # repo.update (storage/repository.py) finds the record by its "id" and rewrites the
             # file atomically. MoodEntry.to_dict() includes the id, so this matches.
             return existing
@@ -92,7 +97,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         
         # repo.add assigns the next id, saves moods.json, and RETURNS that id (not the record).
         # So we store it back on the object before returning.   
-        entry.id = self.repo.add("moods", entry.to_dict())
+        entry.id = self.repo.add("moods", entry.to_dict(), actor=self.user)
         return entry
             
 
@@ -135,7 +140,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         entry = JournalEntry(self.user.id, now_str(), text)
 
         # Always a NEW record: add() assigns the id, saves journals.json, returns the id.
-        entry.id = self.repo.add("journals", entry.to_dict())
+        entry.id = self.repo.add("journals", entry.to_dict(), actor=self.user)
         return entry  
 
     def list_journals(self) -> list[JournalEntry]:
@@ -174,6 +179,23 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         return user_from_dict(mhwp_record)                  # dict -> MHWP object
 
     def crisis_check(self, level: int) -> Optional[str]:
-        """Return a crisis message if the level is above a certain threshold, otherwise return None.
-           (Extension) Return CRISIS_TEXT at/below the threshold."""
-        raise NotImplementedError
+        """Return a crisis message if the level is at or below a certain threshold, otherwise return None."""
+        if level <= 2:  # Threshold for crisis is level 2 or below
+            return CRISIS_TEXT
+        else:
+            return None
+
+
+    def notify_mhwp_of_crisis(self, entry: MoodEntry) -> Optional[str]:
+        """Notify the assigned MHWP that a low mood entry has been logged."""
+        mhwp = self.my_mhwp()
+        if mhwp is None:
+            return None  # No MHWP assigned, so no notification can be sent
+        subject = "TherapyLink: Patient Crisis Alert"
+        body = (
+            f"Dear {mhwp.full_name()},\n\n"
+            f"Patient {self.user.full_name()} has logged a mood level of {entry.level} out of 6 on {entry.date}.\n"
+            f"Please reach out to them as soon as possible.\n\n"
+            f"This is an automated TherapyLink notification. Please do not reply to this email."
+        )
+        return self.email_service.send(mhwp.email, subject, body)

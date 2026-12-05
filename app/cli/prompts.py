@@ -19,7 +19,7 @@ class Back(Exception):
     """This exception is handled in the menu loop to show the menu again."""
 
 
-def ask(prompt: str, validator=None, optional: bool = False) -> Any:
+def ask(prompt: str, validator=None, optional: bool = False, *, back: str | None = "0") -> Any:
     while True:
         raw = input(prompt).strip()
         if not raw:
@@ -27,7 +27,7 @@ def ask(prompt: str, validator=None, optional: bool = False) -> Any:
                 return None
             warn("Input required.")
             continue
-        if raw.lower() == "q":  # prompt says "q to go back"
+        if back is not None and raw.lower() == back.lower():  # prompt says "0 to go back"
             raise Back
         if validator is None:
             return raw
@@ -70,6 +70,9 @@ def ask_specialisation(prompt: str, optional: bool = False) -> str | None:
 
 
 def ask_int(prompt: str, lo: int, hi: int, optional: bool = False) -> int | None:
+    # 0 is a real answer on menus whose range includes it. Elsewhere it goes back.
+    if lo <= 0 <= hi:
+        return ask(prompt, lambda v: validate_int(v, lo, hi), optional, back=None)
     return ask(prompt, lambda v: validate_int(v, lo, hi), optional)
 
 
@@ -118,7 +121,7 @@ def ask_yes_no(prompt: str, default: bool = False) -> bool:
         raw = input(prompt).strip().lower()
         if not raw:
             return default
-        if raw == "q":  # prompt says "q to go back"
+        if raw == "0":  # prompt says "0 to go back"
             raise Back
         if raw not in ["y", "n", "yes", "no"]:
             warn("Please enter y or N.")

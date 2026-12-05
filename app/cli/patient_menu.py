@@ -24,7 +24,7 @@ from app.services.analytics import format_trend_summary
 from app.cli import assessment_menu
 from app.cli import safety_menu
 
-from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
+from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
 from app.utils.errors import AlreadyExists, AppError
 
@@ -181,6 +181,14 @@ def log_mood_action(s:Services) -> None:
             return
         entry = s.patient.log_mood(level, comment, overwrite=True)
         ok(f"Updated: {entry.date}  {_mood_label(entry.level)}")
+    message = s.patient.crisis_check(entry.level)  # returns None if not a crisis, else the CRISIS_TEXT
+    if message is not None:
+        warn(message)
+        status = s.patient.notify_mhwp_of_crisis(entry)  # send email to the MHWP if the patient has one
+        if status == "sent":
+            info("Your MHWP has been notified of your low mood. They will reach out to you soon.")
+        elif status == "outbox":
+            warn("Your MHWP could not be notified right now. Please contact them directly, or use one of the services above.")
 
 def mood_trend_action(s: Services) -> None:
     """Show the 7-day and 30-day averages, the longest low streak, and the trend."""

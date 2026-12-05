@@ -5,17 +5,22 @@ from app.services.base import BaseService
 from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
 from app.models.user import MHWP, Patient, user_from_dict
-from app.utils.constants import DATE_FMT
+from app.utils.constants import DATE_FMT, CRISIS_TEXT
 from app.utils.dates import date_from_str, now_str, today_str
 from app.utils.errors import AlreadyExists, NotFound, ValidationError
 from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
+from pathlib import Path
+from app.services.email import EmailService
 
 
 class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo, self.session, self.user, self._require_role, self._require_active
-    def __init__(self, repo, session):
+    def __init__(self, repo, session, email_service=None):
         super().__init__(repo, session) #Runs parent constructor first from BS
         self._require_role("patient") #BS.require_role raises PermissionDenied unless self.user.role == "patient"
                                       #User.role comes from Role class attr in models.users. Stops admin/MHWP from using patient-only features.
+        project_dir = Path(repo.data_folder).resolve().parent
+        self.email_service = email_service or EmailService(repo, project_dir / "config.json", project_dir / "outbox")
+
 
     def update_profile(self, first_name=None, last_name=None, email=None, emergency_email=None) -> Patient:
         """Update the profile of the patient with the provided information. If a field is not provided,
@@ -174,6 +179,23 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         return user_from_dict(mhwp_record)                  # dict -> MHWP object
 
     def crisis_check(self, level: int) -> Optional[str]:
-        """Return a crisis message if the level is above a certain threshold, otherwise return None.
-           (Extension) Return CRISIS_TEXT at/below the threshold."""
-        raise NotImplementedError
+        """Return a crisis message if the level is at or below a certain threshold, otherwise return None."""
+        if level <= 2:  # Threshold for crisis is level 2 or below
+            return CRISIS_TEXT
+        else:
+            return None
+
+
+    def notify_mhwp_of_crisis(self, entry: MoodEntry) -> Optional[str]:
+        """Notify the assigned MHWP that a low mood entry has been logged."""
+        mhwp = self.my_mhwp()
+        if mhwp is None:
+            return None  # No MHWP assigned, so no notification can be sent
+        subject = "TherapyLink: Patient Crisis Alert"
+        body = (
+            f"Dear {mhwp.full_name()},\n\n"
+            f"Patient {self.user.full_name()} has logged a mood level of {entry.level} out of 6 on {entry.date}.\n"
+            f"Please reach out to them as soon as possible.\n\n"
+            f"This is an automated TherapyLink notification. Please do not reply to this email."
+        )
+        return self.email_service.send(mhwp.email, subject, body)

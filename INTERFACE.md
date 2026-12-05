@@ -159,10 +159,10 @@ log in. Refusing their changes is each service's own job, through
 
 ## Patient service
 
-`PatientService(repo, session)` in `app/services/patient.py` is restricted to
+`PatientService(repo, session, email_service=None)` in `app/services/patient.py` is restricted to
 patient sessions and raises `PermissionDenied` for other roles. All methods
-below are implemented except `crisis_check`, which currently raises
-`NotImplementedError`.
+below are implemented. If no `email_service` is given, it creates an `EmailService`
+that reads `config.json`, as `BookingService` does.
 
 | Method                                                                              | Return value                       |
 | ----------------------------------------------------------------------------------- | ---------------------------------- |
@@ -173,7 +173,8 @@ below are implemented except `crisis_check`, which currently raises
 | `add_journal(text)`                                                                 | `JournalEntry`                     |
 | `list_journals()`                                                                   | List of `JournalEntry` objects     |
 | `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
-| `crisis_check(level)`                                                               | Raises `NotImplementedError`      |
+| `crisis_check(level)`                                                               | `CRISIS_TEXT` or `None`            |
+| `notify_mhwp_of_crisis(entry)`                                                      | `"sent"`, `"outbox"` or `None`     |
 
 `update_profile` requires an active patient, changes only provided fields, and
 validates supplied names and email addresses. It persists the changes and
@@ -201,8 +202,11 @@ first.
 MHWP is assigned or the assigned record is missing or is not an MHWP, and raises
 `NotFound` if the patient's own account no longer exists.
 
-`crisis_check` is not implemented yet; its future behavior is not part of the
-current service contract.
+`crisis_check` returns `CRISIS_TEXT` from `app/utils/constants.py` for a mood
+level of 2 or below, and `None` otherwise. `notify_mhwp_of_crisis` emails the
+patient's MHWP the mood level and date (not the comment). It returns the
+`EmailService.send` status, or `None` if no MHWP is assigned. The patient menu
+calls both after a mood is saved.
 
 ## Safety plan service
 

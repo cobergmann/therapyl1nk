@@ -181,6 +181,11 @@ def log_mood_action(s:Services) -> None:
     message = s.patient.crisis_check(entry.level)  # returns None if not a crisis, else the CRISIS_TEXT
     if message is not None:
         warn(message)
+        status = s.patient.notify_mhwp_of_crisis(entry)  # send email to the MHWP if the patient has one
+        if status == "sent":
+            info("Your MHWP has been notified of your low mood. They will reach out to you soon.")
+        elif status == "outbox":
+            warn("Your MHWP could not be notified right now. Please contact them directly, or use one of the services above.")
 
 def mood_history_action(s: Services) -> None:
     moods = s.patient.list_moods()                    # newest first, last 30 days incl. today

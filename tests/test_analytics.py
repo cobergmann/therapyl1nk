@@ -285,7 +285,7 @@ class TestMhwpMenu(RepoTestCase):
         self.assertTrue((Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file())
 
     def test_calendar_and_requests_are_available(self):
-        text = self._run(["1", "q", "2", "3", "q", "0"])
+        text = self._run(["1", "0", "2", "3", "0", "0"])
         self.assertIn("Week from", text)
         self.assertIn("No pending appointment requests.", text)
         self.assertIn("Omar Haddad (patient2)", text)

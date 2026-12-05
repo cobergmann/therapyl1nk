@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 # cli/prompts.py (P2) is the ONLY place that calls input(). Every ask_* function loops until
-# the answer is valid, returns None for a skipped optional prompt, and raises Back on "q".
+# the answer is valid, returns None for a skipped optional prompt, and raises Back on "0".
 from app.cli.prompts import (
     Back,
     ask_email,
@@ -19,10 +19,12 @@ from app.cli.prompts import (
     show_table,
     warn,
 )
+
+from app.services.analytics import format_trend_summary
 from app.cli import assessment_menu
 from app.cli import safety_menu
 
-from app.utils.constants import MOOD_LEVELS # {6: ("Very good", "dark green"), etc}
+from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
 from app.utils.errors import AlreadyExists, AppError
 
@@ -33,7 +35,7 @@ if TYPE_CHECKING:
 
 #MENU LOOP
 def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
-    """Shows a numberred menunutil user picks 0/types 'q'
+    """Shows a numbered menu until the user picks 0.
 
     action_menu maps number to (label,handler). Handler is a func that takes the Services bundle.
     0 has no handler, means "go back"/"quit" (log out on main menu)
@@ -47,14 +49,14 @@ def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
                 max(action_menu),
             )
         except Back:
-            return                      # "q" = same as 0: back one level
+            return                      # 0 goes back one level
         if choice == 0:
             return
 
         try:
             action_menu[choice][1](s)   # call the handler for this number
         except Back:
-            continue                    # user typed q inside the action: show the menu again
+            continue                    # user typed 0 inside the action: show the menu again
         except AppError as error:
             # Every business error (validation, permission, not found, damaged file...)
             # subclasses AppError (utils/errors.py), so ONE except covers them all.
@@ -77,6 +79,7 @@ def run(s: Services) -> None:
             3: ("Journal", journal_menu_action),
             4: ("Questionnaires", questionnaire_menu_action),
             5: ("My safety plan", safety_plan_menu_action),
+            6: ("Meditation resources", resources_menu_action),
             0: ("Log out", None),
         },
         s,
@@ -117,7 +120,7 @@ def profile_action(s: Services) -> None:
     if _refuse_if_disabled(s):
         return
 
-    print("Press Enter to keep a value, q to cancel, or type a new value.")
+    print("Press Enter to keep a value, 0 to cancel, or type a new value.")
     fields = [
         ("First name", "first_name", ask_name),
         ("Last name", "last_name", ask_name),
@@ -148,6 +151,7 @@ def mood_menu_action(s: Services) -> None:
         {
             1: ("Log today's mood", log_mood_action),
             2: ("View my mood history", mood_history_action),
+            3: ("Mood trend", mood_trend_action),
             0: ("Back", None),
         },
         s,
@@ -161,7 +165,7 @@ def log_mood_action(s:Services) -> None:
     for level in sorted(MOOD_LEVELS, reverse = True):     # 6 down to 1, best first
         print(f"    {level}  {_mood_label(level)}")
     lowest, highest = min(MOOD_LEVELS), max(MOOD_LEVELS)
-    level = ask_int(f"Your mood [{lowest}-{highest}, q to go back]: ", lowest, highest)
+    level = ask_int(f"Your mood [{lowest}-{highest}, 0 to go back]: ", lowest, highest)
     comment = ask_text("Comment (optional, Enter to skip): ", optional=True, max_len=500)
 
     try:
@@ -177,6 +181,25 @@ def log_mood_action(s:Services) -> None:
             return
         entry = s.patient.log_mood(level, comment, overwrite=True)
         ok(f"Updated: {entry.date}  {_mood_label(entry.level)}")
+    message = s.patient.crisis_check(entry.level)  # returns None if not a crisis, else the CRISIS_TEXT
+    if message is not None:
+        warn(message)
+        status = s.patient.notify_mhwp_of_crisis(entry)  # send email to the MHWP if the patient has one
+        if status == "sent":
+            info("Your MHWP has been notified of your low mood. They will reach out to you soon.")
+        elif status == "outbox":
+            warn("Your MHWP could not be notified right now. Please contact them directly, or use one of the services above.")
+
+def mood_trend_action(s: Services) -> None:
+    """Show the 7-day and 30-day averages, the longest low streak, and the trend."""
+    analytics = getattr(s, "analytics", None)
+    if analytics is None:
+        info("Mood trend is unavailable.")
+        return
+    summary = analytics.patient_summary(s.patient.user.id)
+    print(format_trend_summary(summary))
+    pause()
+
 
 def mood_history_action(s: Services) -> None:
     moods = s.patient.list_moods()                    # newest first, last 30 days incl. today
@@ -237,10 +260,83 @@ def read_journals_action(s: Services) -> None:
     print(f"({len(entries)} {'entry' if len(entries) == 1 else 'entries'})")
     pause()
 
+#------------------------------------------------------------------------------------------------------------------------------
+# 6. Meditation resources  (P-d)  ->  ResourceService.search(), open()
+
+MAX_RESULTS_SHOWN = 10      # search() sorts best first, so cutting the list drops only the weakest
+
+MAX_TITLE_LENGTH = 100       # longest title shown in the table, including the " . . ." ending
+TRUNCATION_MARK = " . . ."
+
+
+def _shorten(text: str, limit: int = MAX_TITLE_LENGTH) -> str:
+    """Truncates a string to the limit, adding " . . ." if it was too long. Strips trailing whitespace."""
+    
+    if len(text) <= limit:
+        return text
+    return text[: limit - len(TRUNCATION_MARK)].rstrip() + TRUNCATION_MARK
+
+def meditation_search_action(s: Services) -> None:
+    """Search the meditation catalogue and optionally open a selected resource."""
+    if s.resources is None:
+        fail("Meditation resources are unavailable right now.")
+        return
+
+    print("Search guided meditations by keyword, for example: sleep, stress, breathing, anxiety, focus.")
+    print("These are general wellbeing exercises, not medical advice or a replacement for professional care.")
+
+    while True:
+        keyword = ask_text("Search [0 to go back]: ", max_len=100) # 0 raises Back -> menu loop
+        try:
+            results = s.resources.search(keyword)
+        except AppError as error:
+            fail(str(error))
+            continue
+
+        if not results:
+            info(f"No meditations match '{keyword}'. Try sleep, stress, breathing or anxiety.")
+            continue
+
+        shown = results[:MAX_RESULTS_SHOWN]
+        rows = [[number, _shorten(r.title), r.source, f"{r.minutes} min", r.kind]
+             for number, r in enumerate(shown, start=1)]
+        show_table(["No.", "Title", "Source", "Length", "Kind"], rows)
+
+        if len(results) > len(shown):
+            info(f"Showing the best {len(shown)} of {len(results)} results. Refine your search to see more.")
+
+        choice = ask_int(
+            f"Choose a resource [1-{len(shown)}, Enter to search again]: ",
+            1,
+            len(shown),
+            optional=True,                # Enter -> None -> search again
+        )
+        if choice is None:
+            continue
+
+        resource = shown[choice - 1]
+        print(f"\n{resource.title} ({resource.minutes} min, {resource.kind}) - {resource.source}")
+        if resource.description:
+            print(resource.description)
+        print(f"Link: {resource.url}")                  # shown so it can be copied if no browser opens
+
+        if not ask_yes_no("Open it in your browser now? [y/N]: ", default=False):
+            continue
+        try:
+            s.resources.open(resource)
+            ok("Opened in your browser.")
+        except AppError as error:                       # message includes the link
+            fail(str(error))
+        return
 
 def questionnaire_menu_action(s: Services) -> None:
     assessment_menu.run(s)
 
 
 def safety_plan_menu_action(s: Services) -> None:
-    safety_menu.run(s)    
+    safety_menu.run(s)
+
+
+def resources_menu_action(s: Services) -> None:
+    """Compatibility name used by the patient menu."""
+    meditation_search_action(s)

@@ -8,6 +8,14 @@ from pathlib import Path
 
 from app.cli import prompts
 from app.cli.charts import text_bar_chart, write_html_chart
+from app.services.analytics import (
+    LOW_STREAK_WEIGHT,
+    MISSED_WEIGHT,
+    PHQ9_ITEM9_WEIGHT,
+    format_risk_weights,
+    format_trend_summary,
+    risk_parts,
+)
 from app.cli import records_menu
 from app.services.auth import Session
 from app.utils import errors
@@ -74,7 +82,7 @@ def action_dashboard(session: Session, s: Services) -> None:
         return
     try:
         choice = _ask_in_range(
-            f"View chart for which patient? [1-{len(rows)}, q to go back]",
+            f"View chart for which patient? [1-{len(rows)}, 0 to go back]",
             1,
             len(rows),
         )
@@ -86,14 +94,7 @@ def action_dashboard(session: Session, s: Services) -> None:
     print()
     print(row["name"] + " - mood, last 14 days")
     print(text_bar_chart(moods, 14))
-    if row["avg7"] is None:
-        print("No mood entries yet.")
-    else:
-        print(
-            f"7-day average {row['avg7']:.1f}, "
-            f"30-day average {row['avg30']:.1f}, trend: {row['trend']}"
-        )
-    print("For information only, not a diagnosis.")
+    print(format_trend_summary(row))
     path = write_html_chart(patient, moods, analytics.chart_dir())
     try:
         webbrowser.open(path.resolve().as_uri())
@@ -109,6 +110,8 @@ def _show_alerts(session: Session, s: Services) -> None:
         return
     for message in analytics.alerts(session.user.id):
         prompts.warn(message)
+    for note in analytics.email_alerts(session.user.id):
+        prompts.info(note)
 
 
 def _print_menu() -> None:
@@ -121,16 +124,48 @@ def _print_menu() -> None:
 
 
 def _print_dashboard(rows: list[dict]) -> None:
-    """Print the MHWP summary table."""
+    """Print patients highest risk score first, with the points that set that order."""
     noun = "patient" if len(rows) == 1 else "patients"
     print(f"DASHBOARD  ({len(rows)} {noun})")
-    print(f" {'#':<3} {'Patient':<18} {'Last mood':<14} {'7-day avg':<11} {'Low streak':<12} Next appointment")
+    print(format_risk_weights())
+    print()
+    print("Ranked order:")
     for index, row in enumerate(rows, start=1):
-        print(
-            f" {index:<3} {_clip(row['name'], 18):<18} {_mood_label(row['last_mood']):<14} "
-            f"{_avg_label(row['avg7']):<11} {_streak_label(row):<12} {_appointment_label(row['next_appointment'])}"
+        parts = risk_parts(
+            row["low_streak"],
+            row["trend"],
+            row["phq9_item9"],
+            row["missed_appointments"],
         )
-    print("For information only, not a diagnosis.")
+        item9 = "none" if row["phq9_item9"] is None else str(row["phq9_item9"])
+        print(f"{index}. {row['name']} - risk {row['risk_score']}")
+        print(
+            f"   mood streak {parts['streak_days']} x {LOW_STREAK_WEIGHT} "
+            f"= {parts['streak_points']}"
+        )
+        print(f"   mood trend {parts['trend']} = {parts['trend_points']}")
+        print(
+            f"   PHQ-9 item 9 {item9} x {PHQ9_ITEM9_WEIGHT} = {parts['item9_points']}"
+        )
+        print(
+            f"   missed {parts['missed']} x {MISSED_WEIGHT} = {parts['missed_points']}"
+        )
+        print(
+            f"   {parts['streak_points']} + {parts['trend_points']} + "
+            f"{parts['item9_points']} + {parts['missed_points']} = {row['risk_score']}"
+        )
+        print(
+            f"   last mood {_mood_label(row['last_mood'])}, "
+            f"7-day average {_avg_label(row['avg7'])}, "
+            f"next appointment {_appointment_label(row['next_appointment'])}"
+        )
+        print()
+    print("Mood trend")
+    for row in rows:
+        print(" " + row["name"])
+        for line in format_trend_summary(row).splitlines():
+            print("  " + line)
+    print()
 
 
 def _mood_label(mood) -> str:
@@ -144,16 +179,6 @@ def _avg_label(value) -> str:
     if value is None:
         return "-"
     return f"{value:.1f}"
-
-
-def _streak_label(row: dict) -> str:
-    if row["last_mood"] is None:
-        return "-"
-    streak = row["low_streak"]
-    if streak == 0:
-        return "0"
-    unit = "day" if streak == 1 else "days"
-    return f"{streak} {unit}"
 
 
 def _appointment_label(appointment) -> str:
@@ -174,12 +199,6 @@ def _parse_start(value) -> datetime | None:
         return None
 
 
-def _clip(text: str, width: int) -> str:
-    if len(text) <= width:
-        return text
-    return text[: width - 1] + "…"
-
-
 def _display_path(path: Path) -> Path:
     """Prefer a path relative to the folder the program was started from."""
     try:
@@ -196,7 +215,7 @@ def _ask_in_range(prompt: str, lo: int, hi: int) -> int:
         pass
     while True:
         raw = input(prompt + ": ").strip()
-        if raw.lower() == "q":
+        if raw == "0" and not (lo <= 0 <= hi):
             raise prompts.Back
         if raw.isdigit() and lo <= int(raw) <= hi:
             return int(raw)

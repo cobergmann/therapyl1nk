@@ -93,10 +93,10 @@ class ResourceService:
         return resources
 
     def search(self, keyword: str) -> list[Resource]:
-        """Search for resources that match the given keyword in their name or description.
-            Split the keyword into words, match each against title / tags / description, more matches
-            rank higher.
-        """
+        """Search titles, tags and descriptions and rank matching resources."""
+
+        # A resource that matches every word is preferred. If no resource matches every
+        # word, resources matching at least one word are returned as a fallback.
         if not isinstance(keyword, str):
             raise ValidationError("Please enter a keyword to search for.")
 
@@ -106,41 +106,56 @@ class ResourceService:
         if not keyword:
             raise ValidationError("Please enter a keyword to search for.")
 
-        # "Sleep, anxiety!" -> ["sleep", "anxiety"]: lower-case, letters/digits only.
-        words = re.findall(r"[a-z0-9']+", keyword.lower())
+        # "Sleep, anxiety!" -> ["sleep", "anxiety"]. Repeated words do not add extra weight.
+        words = list(dict.fromkeys(re.findall(r"[a-z0-9']+", keyword.lower())))
         if not words:
             raise ValidationError("Please enter a keyword made of letters or numbers.")
 
         scored = []
         for resource in self._resources:
-            score = self._score(resource, words)
-            if score > 0:                               # keep only resources that matched something
-                scored.append((score, resource))
+            score, matched = self._score(resource, words)
+            if matched > 0:
+                scored.append((score, matched, resource))
 
-        # Highest score first; equal scores in alphabetical order so results never jump around.
-        scored.sort(key=lambda pair: (-pair[0], pair[1].title.lower(), pair[1].id or 0))
-        return [resource for _score, resource in scored]
+        full_matches = [item for item in scored if item[1] == len(words)]
+        chosen = full_matches or scored
+
+        # Most matching words first, then most points, then alphabetical. Putting the word count
+        # first means a resource matching two words always beats one matching a single word.
+        chosen.sort(key=lambda item: (-item[1], -item[0], item[2].title.lower(), item[2].id or 0))
+        return [resource for _score, _matched, resource in chosen]
 
     @staticmethod
-    def _score(resource: Resource, words: list[str]) -> int:
-        """Points for one resource: each query word earns points in the best place it matches.
+    def _tokens(text: str) -> set[str]:
+        """Split text into lower-case words: "Panic attacks!" -> {"panic", "attacks"}."""
+        return set(re.findall(r"[a-z0-9']+", text.lower()))
 
-        Matching is "the word appears inside the text", so a patient typing "breath" still
-        finds "breathing". A word is counted once per field (repeating it doesn't help).
+    @staticmethod
+    def _score(resource: Resource, words: list[str]) -> tuple[int, int]:
+        """Return (points, number of query words that matched) for one resource.
+
+        A query word matches when it is the START of a word in the text, so "breath" still
+        finds "breathing", but "thing" no longer matches inside "breathing". Each word earns
+        points in every place it matches: title, tags, description (once per field).
         """
-        title = resource.title.lower()
-        description = resource.description.lower()
-        tags = [tag.lower() for tag in resource.tags]
+        title_words = ResourceService._tokens(resource.title)
+        tag_words = ResourceService._tokens(" ".join(resource.tags))
+        description_words = ResourceService._tokens(resource.description)
 
         score = 0
+        matched = 0
         for word in words:
-            if word in title:
-                score += TITLE_POINTS
-            if any(word in tag for tag in tags):
-                score += TAG_POINTS
-            if word in description:
-                score += DESCRIPTION_POINTS
-        return score
+            points = 0
+            if any(token.startswith(word) for token in title_words):
+                points += TITLE_POINTS
+            if any(token.startswith(word) for token in tag_words):
+                points += TAG_POINTS
+            if any(token.startswith(word) for token in description_words):
+                points += DESCRIPTION_POINTS
+            if points:
+                matched += 1
+                score += points
+        return score, matched
 
     def open(self, resource: Resource) -> None:
         """Open the resource in the default web browser.

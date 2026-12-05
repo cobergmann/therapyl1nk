@@ -5,7 +5,7 @@ A mental health management system for Group 1's coursework in COMP0066.
 ## Requirements
 
 - Python 3.10 or newer (the type hints use the `X | None` syntax)
-- NumPy and Pandas for the planned statistics and analytics features
+- NumPy and Pandas, used for the mood averages, weekly means and trend
 
 ## Virtual environment (optional)
 
@@ -51,6 +51,8 @@ Use `python3` if that is the Python command on your machine. The first run creat
 
 All passwords are empty: press Enter at the password prompt. Type `r` at the username prompt to register a new patient or MHWP account, `q` to quit, or press `Ctrl+C` to exit.
 
+Allocated demo patients `patient1` to `patient7` start with 30 days of mood entries. `patient8` has none. Alice Smith (`patient1`) ends on three low-mood days, so Ben Jones (`mhwp1`) sees a low-mood alert at login.
+
 ## Appointment email setup
 
 The booking service sends email notifications to both the patient and MHWP when
@@ -67,19 +69,19 @@ an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 
 To test the SMTP settings without making an appointment, run
 `python3 main.py --test-email your-address@example.com`. This sends a real test
-message if SMTP is configured and records the attempt in
-`data/email_log.json`. It does not change an appointment. If the message is
-only saved to `outbox/`, it was not delivered.
+message if SMTP is configured. If the message is only saved to `outbox/`, it
+was not delivered.
 
-The application uses SMTP with STARTTLS. If `config.json` is absent, its SMTP
-credential fields are all blank (as in the untouched template), or SMTP delivery
-fails, it writes `.eml` files to `outbox/` and records the delivery status in
-`data/email_log.json`. Incomplete or invalid settings are reported as errors
-instead of silently treated as a successful send or saved to the outbox. An
-outbox file is saved, not delivered; open it and send it manually if needed.
-The outbox and email log may contain recipients' email addresses and are
-excluded from Git. Patient and MHWP menus still need to be connected to the
-booking service.
+The application uses SMTP with STARTTLS. If the config is absent or SMTP cannot
+be reached, it writes `.eml` files to `outbox/` and records the delivery status
+in `data/email_log.json`. Incomplete or invalid settings are reported rather
+than silently treated as a successful send. An outbox file is saved, not
+delivered; open it and send it manually if needed. The outbox and email log may
+contain recipients' email addresses and are excluded from Git. The same
+delivery path is used for a low-mood alert: after a patient logs level 2 or
+below for three days in a row, the MHWP is emailed once for that patient and
+latest mood date. A later login on the same day does not send it again. Patient
+and MHWP menus still need to be connected to the booking service.
 
 ## Current functionality
 
@@ -92,9 +94,14 @@ New patients and MHWPs can register from the login prompt. They get the next fre
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
 
 The resource service can load `resources/meditations.json`, rank catalogue entries by
-keyword, open valid HTTP(S) resource links, and recommend entries by patient
-conditions and recent moods. The patient-menu workflow for selecting and opening
-resources is still to be connected.
+keyword, and open valid HTTP(S) resource links. Searches match word prefixes in
+titles, tags and descriptions. If any resources match every query word, only
+those full matches are returned. Otherwise, fallback results are ordered by
+number of query words matched, then match points. Patients can search and select
+resources from the patient menu. Recommendations based on patient
+conditions and recent moods are not yet implemented. Search-result tables
+shorten titles longer than 100 characters while preserving the full title
+when a resource is selected.
 
 ## PHQ-9 and GAD-7 questionnaires
 
@@ -115,6 +122,8 @@ indices come from Table 9 (page 55) of the
 Because the app does not track treatment episodes, it compares all saved scores
 rather than scores within a specific course of treatment.
 
+The administrator's Summary lists the number of patients and MHWPs, unallocated patients, disabled users, and confirmed bookings for each MHWP in the current week (Monday to Sunday). The MHWP dashboard ranks that practitioner's patients by a risk score, highest first, and prints the weights above a numbered list. When two scores are equal, the lower 7-day average comes first: level 1 is the worst mood and level 6 is the best, so a lower average is seen sooner. A patient with no moods yet comes after anyone who has an average. The same average is ordered by name. Each entry shows the score and the points from each weight: mood streak, mood trend, PHQ-9 item 9 and missed appointments, then their sum. Item 9 is the latest PHQ-9 answer, from 0 to 3; no PHQ-9 yet counts as 0. A missed appointment is a past booking the patient cancelled. An upward or flat trend adds nothing. The score is PHQ-9 item 9 × 8, plus the current low-mood streak × 2 (at most 7 days), plus 4 when the 7-day mood trend is down, plus missed appointments × 3 (at most 3). Each entry also shows the latest mood, 7-day average and next appointment. Under that list, and from the patient's My mood menu (Mood trend), both see the 7-day average, the 30-day average, the longest low-mood streak, and whether the recent trend is up, down or flat. Choosing a patient on the dashboard also prints a 14-day text chart and writes an HTML chart under `data/exports/`. Every one of these screens says the figures are for information only, not a diagnosis.
+
 ## Audit log
 
 Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the local time, the account responsible, and what changed. Demo data creation is excluded from the log.
@@ -127,7 +136,7 @@ The log is stored in `data/audit_log.json`. Descriptions include account names a
 python main.py --reset
 ```
 
-This asks for confirmation before deleting saved data and restoring the demo users. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears the application data and the audit history. The audit log starts empty after the reset.
+This asks for confirmation before deleting saved data and restoring the demo users and their mood history. Enter `y` or `yes` to continue. Any other answer cancels. A confirmed reset clears all saved collections, including assessments and the audit history. The audit log starts empty after the reset.
 
 ## Tests
 
@@ -175,9 +184,9 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/services/base.py`](app/services/base.py), [`app/services/auth.py`](app/services/auth.py).</sub>
 
-- [ ] **e.** Display a summary of all related details, including, patients, MHWPs, their allocations. Number of confirmed bookings per MHWP for the current week, etc.
+- [x] **e.** Display a summary of all related details, including, patients, MHWPs, their allocations. Number of confirmed bookings per MHWP for the current week, etc.
 
-  <sub>**Plan:** Number of patients and MHWPs, allocation table, confirmed bookings per MHWP this week (Monday to Sunday), unallocated and disabled users</sub>
+  <sub>**Plan:** Administrator menu, Summary. Counts of patients, MHWPs, unallocated patients and disabled users, then one row per MHWP with their patient count and confirmed bookings for the current week (Monday to Sunday). Requested, cancelled and next-week appointments are not counted.</sub>
 
   <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 
@@ -191,9 +200,9 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [ ] **b.** Describe their mood of the day using a colour code and add comments. Refer to Figure 1.
 
-  <sub>**Plan:** Level 1–6, comment optional; one entry per day, asks before overwriting; shows colour name and number</sub>
+  <sub>**Plan:** Level 1–6, comment optional; one entry per day, asks before overwriting; shows colour name and number. Mood trend shows the 7-day and 30-day averages, the longest low-mood streak, and whether the trend is up, down or flat, and says this is for information only, not a diagnosis.</sub>
 
-  <sub>**Code:** [`app/models/mood.py`](app/models/mood.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
+  <sub>**Code:** [`app/models/mood.py`](app/models/mood.py), [`app/services/patient.py`](app/services/patient.py), [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
 - [ ] **c.** Enter their journaling text. Each entry should be saved with latest date/time.
 
@@ -201,7 +210,7 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/models/journal.py`](app/models/journal.py), [`app/services/patient.py`](app/services/patient.py), [`app/cli/patient_menu.py`](app/cli/patient_menu.py).</sub>
 
-- [ ] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
+- [x] **d.** Access meditation and relaxation exercises based on a keyword search. You can search and fetch results from existing resources such as https://www.freemindfulness.org/download or https://insighttimer.com/guided-meditations. You can either point to the URLs of the results (audios or videos) or embed the results into your application for the user to play directly.
 
   <sub>**Plan:** Keyword search; a helpful message when nothing matches; opens the chosen item in the browser; shows the source</sub>
 
@@ -245,11 +254,11 @@ Checked items are implemented; partially implemented features remain unchecked.
 
   <sub>**Code:** [`app/utils/constants.py`](app/utils/constants.py), [`app/utils/validators.py`](app/utils/validators.py), [`app/services/mhwp.py`](app/services/mhwp.py).</sub>
 
-- [ ] **e.** Display on a dashboard a summary of all his/her patients’ data and a chart per patient with their mood tracking information.
+- [x] **e.** Display on a dashboard a summary of all his/her patients’ data and a chart per patient with their mood tracking information.
 
-  <sub>**Plan:** Summary table of all patients (latest mood, weekly average, next appointment); pick a patient to see the terminal chart and the HTML chart</sub>
+  <sub>**Plan:** MHWP menu, Dashboard. One row per allocated patient: latest mood, 7-day average, current low-mood streak and next appointment. The mood trend under the table gives the 7-day average, the 30-day average, the longest low-mood streak and the trend (up, down or flat). Choosing a patient prints a 14-day text chart and saves an HTML chart in `data/exports/`. After three days in a row at level 2 or below, the MHWP sees an alert at login and is emailed. The alert, the trend and the chart say this is for information only, not a diagnosis. The thresholds live in `app/utils/constants.py`.</sub>
 
-  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/charts.py`](app/cli/charts.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py).</sub>
+  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/charts.py`](app/cli/charts.py), [`app/cli/mhwp_menu.py`](app/cli/mhwp_menu.py), [`app/storage/seed.py`](app/storage/seed.py), [`app/utils/constants.py`](app/utils/constants.py).</sub>
 
 ### Demo accounts (Note 1)
 

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from app.cli import admin_menu, mhwp_menu, patient_menu
 from app.services.analytics import AnalyticsService
+from app.services.mhwp import MHWPService
+from app.services.patient import PatientService
 from app.services.assessment import AssessmentService
 from app.storage.repository import Repository
 
@@ -25,8 +27,7 @@ from app.services.mhwp import MHWPService
 from app.services.patient import PatientService
 from app.services.safety import SafetyService
 from app.services.booking import BookingService
-
-# from app.services.resources import ResourceService
+from app.services.resources import DEFAULT_CATALOG_PATH, ResourceService
 
 
 def run(repo: Repository) -> None:
@@ -37,8 +38,6 @@ def run(repo: Repository) -> None:
     auth = AuthService(repo)
 
     while True:
-        show_login_accounts(repo)
-
         session = login_screen(auth)
 
         if not session:
@@ -54,6 +53,8 @@ def run(repo: Repository) -> None:
 
 
 def login_screen(auth: AuthService) -> Session | None:
+    show_available_accounts(auth.repo)
+
     while True:
         username = input("Username [r = register, q = quit]: ").strip()
 
@@ -62,6 +63,7 @@ def login_screen(auth: AuthService) -> Session | None:
 
         if username.lower() == "r":
             register_screen(auth)
+            show_available_accounts(auth.repo)
             continue
 
         password = input("Password (press Enter if none): ")
@@ -78,7 +80,7 @@ def register_screen(auth: AuthService) -> None:
     """Let a new patient or MHWP create an account."""
 
     try:
-        role = ask_choice("Register as? [1-2, q to go back]: ", ["Patient", "MHWP"])
+        role = ask_choice("Register as? [1-2, 0 to go back]: ", ["Patient", "MHWP"])
 
         first_name = ask_name("First name: ")
         last_name = ask_name("Last name: ")
@@ -88,7 +90,7 @@ def register_screen(auth: AuthService) -> None:
             emergency_email = ask_email("Emergency contact email: ")
 
             conditions = ask_conditions(
-                "Conditions [Enter to skip, q to go back]: ", optional=True
+                "Conditions [Enter to skip, 0 to go back]: ", optional=True
             )
 
             user = Patient(
@@ -139,12 +141,16 @@ def build_services(repo: Repository, session: Session) -> Services:
         service.patient = PatientService(repo, session)
         service.assessment = AssessmentService(repo, session)
         service.safety = SafetyService(repo, session)
-        # service.resources = ResourceService(catalog_path) # TODO uncomment once implemented
+        try:
+            service.resources = ResourceService(DEFAULT_CATALOG_PATH)
+        except AppError:
+            # A missing or damaged catalogue must not stop a patient logging in.
+            service.resources = None # the menu then shows "unavailable"
 
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)
 
-    if session.user.role in ("admin", "mhwp"):
+    if session.user.role in ("admin", "mhwp", "patient"):
         service.analytics = AnalyticsService(repo, session)
 
     if session.user.role in ("patient", "mhwp"):
@@ -167,85 +173,38 @@ def show_menus(session: Session, repo: Repository) -> None:
     user_menu(session, service)
 
 
-def _person_name(user: dict) -> str:
-    """Return a user's first and last name."""
-
-    first = user.get("first_name")
-    last = user.get("last_name")
-
-    if not isinstance(first, str):
-        first = ""
-
-    if not isinstance(last, str):
-        last = ""
-
-    return (first + " " + last).strip()
-
-
-def show_login_accounts(repo: Repository) -> None:
-    """Display fictional demo accounts grouped by role."""
+def show_available_accounts(repo: Repository) -> None:
+    """List usernames that can sign in, without names or patient allocations."""
 
     try:
         users = repo.get_all("users")
     except AppError:
         return
 
-    # Only display known fictional demo accounts.
-    demo_usernames = (
-        {"admin"}
-        | {f"mhwp{i}" for i in range(1, 4)}
-        | {f"patient{i}" for i in range(1, 9)}
-    )
-
-    users = [user for user in users if user.get("username") in demo_usernames]
-
-    names = {
-        user["id"]: _person_name(user) for user in users if type(user.get("id")) is int
-    }
-
     groups = (
         ("admin", "Administrator"),
-        ("mhwp", "MHWP (practitioner, not a patient)"),
+        ("mhwp", "MHWP"),
         ("patient", "Patient"),
     )
 
-    lines = ["Demo accounts:", ""]
-
+    lines = ["Available accounts:", ""]
     found = False
 
     for role, title in groups:
-
-        members = [
-            user
+        usernames = sorted(
+            user["username"]
             for user in users
             if user.get("role") == role and isinstance(user.get("username"), str)
-        ]
+        )
 
-        if not members:
+        if not usernames:
             continue
 
         found = True
-        members.sort(key=lambda user: user["username"])
-
         lines.append(title)
 
-        for user in members:
-            detail = _person_name(user)
-
-            if role == "patient":
-                mhwp_id = user.get("mhwp_id")
-                mhwp_name = names.get(mhwp_id)
-
-                if mhwp_name:
-                    detail += " - MHWP: " + mhwp_name
-
-                elif mhwp_id is None:
-                    detail += " - no MHWP"
-
-                else:
-                    detail += " - MHWP assigned"
-
-            lines.append("  " + user["username"].ljust(12) + detail)
+        for username in usernames:
+            lines.append("  " + username)
 
         lines.append("")
 

@@ -65,5 +65,6 @@ CRISIS_TEXT = (
     "NHS 111 - select the mental health option: 24/7 advice and access to local crisis services.\n"
     "Samaritans: call 116 123 - if you're having a difficult time, it's free and 24/7.\n"
     "Shout: text SHOUT to 85258 - free, 24/7 support for people in crisis.\n"
-    "National Suicide Prevention Helpline - 0800 587 0800 or 0800 689 0880: Open from 6pm until midnight."
+    "National Suicide Prevention Helpline - 0800 587 0800 or 0800 689 0880: Open from 6pm until midnight.\n"
+    "This is not a diagnosis."
 )

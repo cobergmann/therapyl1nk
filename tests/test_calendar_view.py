@@ -49,7 +49,7 @@ class TestCalendarView(unittest.TestCase):
         self.assertIn("[ - ]", calendar)
 
     def test_navigation_next_previous_back(self):
-        with patch("builtins.input", side_effect=["N", "P", "Q"]):
+        with patch("builtins.input", side_effect=["N", "P", "0"]):
             output = io.StringIO()
 
             with redirect_stdout(output):

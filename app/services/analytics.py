@@ -88,6 +88,33 @@ def longest_low_streak(df, threshold: int = LOW_MOOD_THRESHOLD) -> int:
     return best
 
 
+def risk_parts(
+    low_streak_days: int,
+    mood_trend: str,
+    phq9_item9: int | None,
+    missed_appointments: int,
+) -> dict:
+    """The four weighted parts of a risk score, after the caps.
+
+    Keys: item9, item9_points, streak_days, streak_points, trend, trend_points,
+    missed, missed_points. A missing PHQ-9 counts as item 9 of 0. Only a
+    downward trend has points. The streak and the missed count are capped.
+    """
+    item = 0 if phq9_item9 is None else phq9_item9
+    streak_days = min(max(low_streak_days, 0), LOW_STREAK_CAP_DAYS)
+    missed = min(max(missed_appointments, 0), MISSED_CAP)
+    return {
+        "item9": item,
+        "item9_points": item * PHQ9_ITEM9_WEIGHT,
+        "streak_days": streak_days,
+        "streak_points": streak_days * LOW_STREAK_WEIGHT,
+        "trend": mood_trend,
+        "trend_points": TREND_DOWN_POINTS if mood_trend == "down" else 0,
+        "missed": missed,
+        "missed_points": missed * MISSED_WEIGHT,
+    }
+
+
 def risk_score(
     low_streak_days: int,
     mood_trend: str,
@@ -100,15 +127,12 @@ def risk_score(
     None counts as 0. Only a downward trend adds points. The streak and the
     missed-appointment count are capped so one signal cannot grow without limit.
     """
-    item = 0 if phq9_item9 is None else phq9_item9
-    streak_days = min(max(low_streak_days, 0), LOW_STREAK_CAP_DAYS)
-    trend_points = TREND_DOWN_POINTS if mood_trend == "down" else 0
-    missed = min(max(missed_appointments, 0), MISSED_CAP)
+    parts = risk_parts(low_streak_days, mood_trend, phq9_item9, missed_appointments)
     return (
-        item * PHQ9_ITEM9_WEIGHT
-        + streak_days * LOW_STREAK_WEIGHT
-        + trend_points
-        + missed * MISSED_WEIGHT
+        parts["item9_points"]
+        + parts["streak_points"]
+        + parts["trend_points"]
+        + parts["missed_points"]
     )
 
 
@@ -249,11 +273,19 @@ class AnalyticsService(BaseService):
     def dashboard(self, mhwp_id: int) -> list[dict]:
         """M-e. One patient_summary for each patient allocated to this MHWP.
 
-        Highest risk_score first. Equal scores are ordered by name, then id.
+        Highest risk_score first. Equal scores put the lower 7-day average
+        first. A patient with no moods yet comes after those who have an
+        average. The same average is ordered by name, then id.
         """
         patients = self.repo.find("users", role="patient", mhwp_id=mhwp_id)
         rows = [self.patient_summary(user["id"]) for user in patients]
-        rows.sort(key=lambda row: (-row["risk_score"], row["name"].casefold(), row["patient_id"]))
+        rows.sort(key=lambda row: (
+            -row["risk_score"],
+            row["avg7"] is None,
+            row["avg7"] if row["avg7"] is not None else 0,
+            row["name"].casefold(),
+            row["patient_id"],
+        ))
         return rows
 
     def admin_summary(self) -> dict:

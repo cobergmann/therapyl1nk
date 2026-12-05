@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 # cli/prompts.py (P2) is the ONLY place that calls input(). Every ask_* function loops until
-# the answer is valid, returns None for a skipped optional prompt, and raises Back on "q".
+# the answer is valid, returns None for a skipped optional prompt, and raises Back on "0".
 from app.cli.prompts import (
     Back,
     ask_email,
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 #MENU LOOP
 def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
-    """Shows a numberred menunutil user picks 0/types 'q'
+    """Shows a numbered menu until the user picks 0.
 
     action_menu maps number to (label,handler). Handler is a func that takes the Services bundle.
     0 has no handler, means "go back"/"quit" (log out on main menu)
@@ -49,14 +49,14 @@ def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
                 max(action_menu),
             )
         except Back:
-            return                      # "q" = same as 0: back one level
+            return                      # 0 goes back one level
         if choice == 0:
             return
 
         try:
             action_menu[choice][1](s)   # call the handler for this number
         except Back:
-            continue                    # user typed q inside the action: show the menu again
+            continue                    # user typed 0 inside the action: show the menu again
         except AppError as error:
             # Every business error (validation, permission, not found, damaged file...)
             # subclasses AppError (utils/errors.py), so ONE except covers them all.
@@ -120,7 +120,7 @@ def profile_action(s: Services) -> None:
     if _refuse_if_disabled(s):
         return
 
-    print("Press Enter to keep a value, q to cancel, or type a new value.")
+    print("Press Enter to keep a value, 0 to cancel, or type a new value.")
     fields = [
         ("First name", "first_name", ask_name),
         ("Last name", "last_name", ask_name),
@@ -165,7 +165,7 @@ def log_mood_action(s:Services) -> None:
     for level in sorted(MOOD_LEVELS, reverse = True):     # 6 down to 1, best first
         print(f"    {level}  {_mood_label(level)}")
     lowest, highest = min(MOOD_LEVELS), max(MOOD_LEVELS)
-    level = ask_int(f"Your mood [{lowest}-{highest}, q to go back]: ", lowest, highest)
+    level = ask_int(f"Your mood [{lowest}-{highest}, 0 to go back]: ", lowest, highest)
     comment = ask_text("Comment (optional, Enter to skip): ", optional=True, max_len=500)
 
     try:
@@ -278,7 +278,7 @@ def meditation_search_action(s: Services) -> None:
     print("These are general wellbeing exercises, not medical advice or a replacement for professional care.")
 
     while True:
-        keyword = ask_text("Search [q to go back]: ", max_len=100) # q raises Back -> menu loop
+        keyword = ask_text("Search [0 to go back]: ", max_len=100) # 0 raises Back -> menu loop
         try:
             results = s.resources.search(keyword)
         except AppError as error:

@@ -16,7 +16,7 @@ def show_week(booking: BookingService, mhwp_id: int, week_start: date):
         elif choice == "P":
             week_start -= timedelta(days=7)
 
-        elif choice == "Q":
+        elif choice == "0":
             return None
 
         else:
@@ -59,10 +59,10 @@ def render_week(slots: list[Slot], week_start: date) -> str:
 def pick_slot(slots: list[Slot], week_start: date):
     while True:
         user_date = input(
-            "Enter appointment date (DD.MM.YYYY), N = Next week, P = Previous week, Q = Back: "
+            "Enter appointment date (DD.MM.YYYY), N = Next week, P = Previous week, 0 = Back: "
         ).strip()
 
-        if user_date.upper() in ("N", "P", "Q"):
+        if user_date.upper() in ("N", "P", "0"):
             return user_date.upper()
 
         user_hour = input("Enter appointment hour (9-16): ")

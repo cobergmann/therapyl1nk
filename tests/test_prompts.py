@@ -43,8 +43,8 @@ class TestAsk(PromptTestCase):
     def test_an_optional_prompt_is_skipped(self, _):
         self.assertIsNone(ask("Optional: ", optional=True))
 
-    @patch("builtins.input", side_effect=["q"])
-    def test_q_goes_back(self, _):
+    @patch("builtins.input", side_effect=["0"])
+    def test_zero_goes_back(self, _):
         self.assertRaises(Back, ask, "Ask me anything: ")
 
     @patch("builtins.input", side_effect=[" ", " ", "I did it"])
@@ -106,10 +106,18 @@ class TestAskInt(PromptTestCase):
         self.assertEqual(ask_int("Int: ", 1, 3), 1)
         self.assertEqual(mock_input.call_count, 3)
 
-    @patch("builtins.input", side_effect=["4", "0", "1"])
+    @patch("builtins.input", side_effect=["4", "-1", "1"])
     def test_an_integer_out_of_range_reprompts(self, mock_input):
         self.assertEqual(ask_int("Int: ", 1, 3), 1)
         self.assertEqual(mock_input.call_count, 3)
+
+    @patch("builtins.input", side_effect=["0"])
+    def test_zero_goes_back_when_it_is_outside_the_range(self, _):
+        self.assertRaises(Back, ask_int, "Int: ", 1, 3)
+
+    @patch("builtins.input", side_effect=["0"])
+    def test_zero_is_a_value_when_the_range_includes_it(self, _):
+        self.assertEqual(ask_int("Int: ", 0, 3), 0)
 
     @patch("builtins.input", side_effect=["1"])
     def test_both_bounds_are_inclusive(self, _):
@@ -132,10 +140,14 @@ class TestAskChoice(PromptTestCase):
     def test_the_last_choice_is_returned_zero_indexed(self, _):
         self.assertEqual(ask_choice("Choose option: ", self.OPTIONS), 3)
 
-    @patch("builtins.input", side_effect=["0", "5", "2"])
+    @patch("builtins.input", side_effect=["5", "2"])
     def test_a_choice_out_of_range_reprompts(self, mock_input):
         self.assertEqual(ask_choice("Choose option: ", self.OPTIONS), 1)
-        self.assertEqual(mock_input.call_count, 3)
+        self.assertEqual(mock_input.call_count, 2)
+
+    @patch("builtins.input", side_effect=["0"])
+    def test_zero_goes_back(self, _):
+        self.assertRaises(Back, ask_choice, "Choose option: ", self.OPTIONS)
 
     @patch("builtins.input", side_effect=["1"])
     def test_the_options_are_numbered_from_one(self, _):
@@ -198,8 +210,8 @@ class TestAskYesNo(PromptTestCase):
                 with patch("builtins.input", side_effect=[answer]):
                     self.assertIs(ask_yes_no("y/N: ", default=True), False)
 
-    @patch("builtins.input", side_effect=["q"])
-    def test_q_goes_back(self, _):
+    @patch("builtins.input", side_effect=["0"])
+    def test_zero_goes_back(self, _):
         self.assertRaises(Back, ask_yes_no, "y/N: ")
 
     @patch("builtins.input", side_effect=[" d", "a ", "n"])

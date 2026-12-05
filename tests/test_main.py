@@ -63,31 +63,25 @@ class TestMain(unittest.TestCase):
             self.run_main(["--reset"], [EOFError()])
         self.assertEqual(self.repo.get_all("users"), before)
 
-    def test_login_lists_accounts_by_role(self):
+    def test_login_lists_usernames_only(self):
+        self.repo.add("users", {
+            "username": "patient9",
+            "role": "patient",
+            "first_name": "Ivy",
+            "last_name": "Lee",
+            "mhwp_id": self.repo.get_user_by_username("mhwp1")["id"],
+        })
         output = self.run_main([], ["q"])
-        self.assertIn("Administrator", output)
-        self.assertIn("admin", output)
-        self.assertIn("Sam Taylor", output)
-        self.assertIn("MHWP (practitioner, not a patient)", output)
-        self.assertIn("mhwp1", output)
-        self.assertIn("Ben Jones", output)
-        self.assertIn("Patient", output)
-        self.assertIn("patient1", output)
-        self.assertIn("Alice Smith", output)
-        self.assertIn("MHWP: Ben Jones", output)
-        self.assertIn("patient8", output)
-        self.assertIn("no MHWP", output)
+        self.assertIn("Available accounts:", output)
+        for username in ("admin", "mhwp1", "mhwp3", "patient1", "patient8", "patient9"):
+            self.assertIn("  " + username, output)
+        self.assertNotIn("Sam Taylor", output)
+        self.assertNotIn("Alice Smith", output)
+        self.assertNotIn("Ben Jones", output)
+        self.assertNotIn("Ivy", output)
+        self.assertNotIn("no MHWP", output)
+        self.assertNotIn("MHWP:", output)
         self.assertIn("Bye.", output)
-
-    def test_login_list_keeps_demo_patient_after_email_change(self):
-        patient = self.repo.get_user_by_username("patient1")
-        patient["email"] = "alice@newdomain.test"
-        self.repo.update("users", patient)
-
-        output = self.run_main([], ["q"])
-
-        self.assertIn("patient1", output)
-        self.assertIn("Alice Smith", output)
 
     def test_test_email_reports_smtp_acceptance_without_starting_app(self):
         with (mock.patch.object(main, "EmailService") as email_service,

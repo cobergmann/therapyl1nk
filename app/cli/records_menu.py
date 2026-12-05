@@ -27,7 +27,7 @@ def run(service: MHWPService) -> None:
 
         try:
             selected = ask_choice(
-                "Select a patient [q to go back]: ",
+                "Select a patient [0 to go back]: ",
                 [
                     f"{patient.full_name()} ({patient.username})"
                     for patient in patients

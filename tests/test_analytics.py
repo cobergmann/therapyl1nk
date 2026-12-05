@@ -103,7 +103,8 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         session = self.login("mhwp1")
         service = AnalyticsService(self.repo, session)
         rows = service.dashboard(session.user.id)
-        self.assertEqual([row["name"] for row in rows], ["Alice Smith", "Carl Wu", "Omar Haddad"])
+        self.assertEqual([row["name"] for row in rows], ["Alice Smith", "Omar Haddad", "Carl Wu"])
+        self.assertLess(rows[1]["avg7"], rows[2]["avg7"])
         alice = rows[0]
         self.assertEqual(alice["last_mood"].level, 2)
         self.assertEqual(alice["low_streak"], 3)
@@ -264,7 +265,13 @@ class TestMhwpMenu(RepoTestCase):
     def test_dashboard_option_shows_patients_and_a_chart(self):
         text = self._run(["4", "1", "0"])
         self.assertIn("DASHBOARD  (3 patients)", text)
-        self.assertIn("Ranked by risk score, highest first.", text)
+        self.assertIn("Ranked order:", text)
+        self.assertIn("1. Alice Smith - risk 10", text)
+        self.assertLess(text.index("1. Alice Smith - risk 10"), text.index("2. Omar Haddad - risk "))
+        self.assertLess(text.index("2. Omar Haddad - risk "), text.index("3. Carl Wu - risk "))
+        self.assertIn("mood streak 3 x 2 = 6", text)
+        self.assertIn("mood trend down = 4", text)
+        self.assertIn("6 + 4 + 0 + 0 = 10", text)
         self.assertIn("PHQ-9 item 9 x 8", text)
         self.assertIn("missed appointments x 3", text)
         self.assertIn("Alice Smith", text)
@@ -278,7 +285,7 @@ class TestMhwpMenu(RepoTestCase):
         self.assertTrue((Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file())
 
     def test_calendar_and_requests_remain_placeholders_records_are_available(self):
-        text = self._run(["1", "2", "3", "q", "0"])
+        text = self._run(["1", "2", "3", "0", "0"])
         self.assertEqual(text.count("coming soon"), 2)
         self.assertIn("Omar Haddad (patient2)", text)
 
@@ -298,8 +305,8 @@ class TestMhwpMenu(RepoTestCase):
         self.assertIn("trend: down", text)
         self.assertIn("not a diagnosis", text)
 
-    def test_q_logs_out_and_a_bad_choice_is_rejected(self):
-        self.assertIn("MHWP MENU", self._run(["q"]))
+    def test_zero_logs_out_and_a_bad_choice_is_rejected(self):
+        self.assertIn("MHWP MENU", self._run(["0"]))
         text = self._run(["nope", "0"])
         self.assertIn("whole number", text)
 

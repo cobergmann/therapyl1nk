@@ -184,3 +184,18 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
             return CRISIS_TEXT
         else:
             return None
+
+
+    def notify_mhwp_of_crisis(self, entry: MoodEntry) -> Optional[str]:
+        """Notify the assigned MHWP that a low mood entry has been logged."""
+        mhwp = self.my_mhwp()
+        if mhwp is None:
+            return None  # No MHWP assigned, so no notification can be sent
+        subject = "TherapyLink: Patient Crisis Alert"
+        body = (
+            f"Dear {mhwp.full_name()},\n\n"
+            f"Patient {self.user.full_name()} has logged a mood level of {entry.level} out of 6 on {entry.date}.\n"
+            f"Please reach out to them as soon as possible.\n\n"
+            f"This is an automated TherapyLink notification. Please do not reply to this email."
+        )
+        return self.email_service.send(mhwp.email, subject, body)

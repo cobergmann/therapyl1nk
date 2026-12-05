@@ -124,13 +124,19 @@ rather than scores within a specific course of treatment.
 
 The administrator's Summary lists the number of patients and MHWPs, unallocated patients, disabled users, and confirmed bookings for each MHWP in the current week (Monday to Sunday). The MHWP dashboard ranks that practitioner's patients by a risk score, highest first, and prints the weights above a numbered list. When two scores are equal, the lower 7-day average comes first: level 1 is the worst mood and level 6 is the best, so a lower average is seen sooner. A patient with no moods yet comes after anyone who has an average. The same average is ordered by name. Each entry shows the score and the points from each weight: mood streak, mood trend, PHQ-9 item 9 and missed appointments, then their sum. Item 9 is the latest PHQ-9 answer, from 0 to 3; no PHQ-9 yet counts as 0. A missed appointment is a past booking the patient cancelled. An upward or flat trend adds nothing. The score is PHQ-9 item 9 × 8, plus the current low-mood streak × 2 (at most 7 days), plus 4 when the 7-day mood trend is down, plus missed appointments × 3 (at most 3). Each entry also shows the latest mood, 7-day average and next appointment. Under that list, and from the patient's My mood menu (Mood trend), both see the 7-day average, the 30-day average, the longest low-mood streak, and whether the recent trend is up, down or flat. Choosing a patient on the dashboard also prints a 14-day text chart and writes an HTML chart under `data/exports/`. Every one of these screens says the figures are for information only, not a diagnosis.
 
+## Audit log
+
+Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the local time, the account responsible, and what changed. Demo data creation is excluded from the log.
+
+The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
+
 ## Reset demo data
 
 ```bash
 python main.py --reset
 ```
 
-This asks for confirmation before deleting saved data and restoring the demo users and their mood history. Enter `y` or `yes` to continue; any other answer cancels. A confirmed reset clears all collections, including assessments.
+This asks for confirmation before deleting saved data and restoring the demo users and their mood history. Enter `y` or `yes` to continue. Any other answer cancels. A confirmed reset clears all saved collections, including assessments and the audit history. The audit log starts empty after the reset.
 
 ## Tests
 
@@ -331,6 +337,7 @@ therapyl1nk/
 └── data/            # JSON files created as records are saved
     ├── appointments.json
     ├── assessments.json
+    ├── audit_log.json
     ├── email_log.json
     ├── journals.json
     ├── moods.json

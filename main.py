@@ -53,7 +53,7 @@ def main() -> None:
                 )
             return
         if args.reset:
-            print("This deletes all saved changes and restores the demo data.")
+            print("This deletes saved data and the audit history, then restores the demo data.")
             answer = input("Continue? [y/N]: ").strip().lower()
             if answer not in ("y", "yes"):
                 print("[i] Nothing was changed.")

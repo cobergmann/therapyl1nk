@@ -143,7 +143,7 @@ python main.py --reset
 
 This asks for confirmation before deleting saved data and restoring the demo users and their mood history. Enter `y` or `yes` to continue. Any other answer cancels. A confirmed reset clears all saved collections, including assessments and the audit history. The audit log starts empty after the reset.
 
-The restored demo data covers the twelve demo users, thirty days of mood history and three journal entries for each allocated patient, and a spread of confirmed and cancelled appointments across the current week, with pending appointment requests in the week that follows so that they are always still to come. `patient8` is deliberately left unallocated with no records of their own. Appointments and journal entries are anchored to the current date rather than to fixed dates, so the demo data does not go stale.
+The restored demo data covers the twelve demo users, thirty days of mood history and three journal entries for each allocated patient, and a spread of confirmed and cancelled appointments across the current week, with pending appointment requests in the week that follows so that they are always still to come. Behind the current week sit `HISTORY_WEEKS` weeks of standing weekly appointments, all confirmed, so the booking statistics have an all-time figure to compare this week against. Every appointment records when it was requested and when it was confirmed or cancelled, with the gaps mixed either side of 24 hours so the confirmation share is a real percentage. `patient8` is deliberately left unallocated with no records of their own. Appointments and journal entries are anchored to the current date rather than to fixed dates, so the demo data does not go stale.
 
 ## Tests
 

@@ -87,7 +87,7 @@ and MHWP menus still need to be connected to the booking service.
 
 Models, JSON storage, demo data, authentication and user deletion with related record cleanup are implemented. The shared input validators, the date helpers and the CLI prompt helpers are implemented and unit tested. Data is saved in `data/` and persists between runs.
 
-The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, and delete accounts. The patient menu provides profile, mood, journal, questionnaire and meditation-resource features. It also recommends up to three exercises when it opens. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
+The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, delete accounts, and open the service statistics. The patient menu provides profile, mood, journal, questionnaire and meditation-resource features. It also recommends up to three exercises when it opens. The MHWP menu provides the dashboard and patient-record workflow; its appointment actions are still in progress. Logging out returns to the login prompt, so another user can sign in without restarting.
 
 New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
 
@@ -143,7 +143,7 @@ python main.py --reset
 
 This asks for confirmation before deleting saved data and restoring the demo users and their mood history. Enter `y` or `yes` to continue. Any other answer cancels. A confirmed reset clears all saved collections, including assessments and the audit history. The audit log starts empty after the reset.
 
-The restored demo data covers the twelve demo users, thirty days of mood history and three journal entries for each allocated patient, and a spread of confirmed and cancelled appointments across the current week, with pending appointment requests in the week that follows so that they are always still to come. `patient8` is deliberately left unallocated with no records of their own. Appointments and journal entries are anchored to the current date rather than to fixed dates, so the demo data does not go stale.
+The restored demo data covers the twelve demo users, thirty days of mood history and three journal entries for each allocated patient, and a spread of confirmed and cancelled appointments across the current week, with pending appointment requests in the week that follows so that they are always still to come. Behind the current week sit `HISTORY_WEEKS` weeks of standing weekly appointments, all confirmed, so the booking statistics have an all-time figure to compare this week against. Every appointment records when it was requested and when it was confirmed or cancelled, with the gaps mixed either side of 24 hours so the confirmation share is a real percentage. `patient8` is deliberately left unallocated with no records of their own. Appointments and journal entries are anchored to the current date rather than to fixed dates, so the demo data does not go stale.
 
 ## Tests
 
@@ -193,9 +193,11 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [x] **e.** Display a summary of all related details, including, patients, MHWPs, their allocations. Number of confirmed bookings per MHWP for the current week, etc.
 
-  <sub>**Plan:** Administrator menu, Summary. Counts of patients, MHWPs, unallocated patients and disabled users, then one row per MHWP with their patient count and confirmed bookings for the current week (Monday to Sunday). Requested, cancelled and next-week appointments are not counted.</sub>
+  <sub>**Plan:** A *Service statistics* submenu with three views. **User statistics:** counts of patients, MHWPs, unallocated patients and disabled users. **Allocations:** patients per MHWP, busiest first, with `!` against any active MHWP carrying at least `CASELOAD_OVERLOAD_FACTOR` times the mean caseload. **Bookings:** confirmed bookings per MHWP this week (Monday to Sunday) and all time, plus the share confirmed within 24 hours of being requested.</sub>
 
-  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
+  <sub>The mean caseload covers only MHWPs who are not disabled, since a disabled account cannot take on work. Disabled MHWPs still appear, so that patients left behind an account can be reallocated, but are never flagged. A statistic that cannot be worked out — a wait time for bookings saved before the timestamps existed, or a caseload comparison when no MHWP is active — is shown as `-` rather than as a zero.</sub>
+
+  <sub>**Code:** [`app/services/analytics.py`](app/services/analytics.py), [`app/cli/statistics_menu.py`](app/cli/statistics_menu.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 
 #### (b) The patient
 
@@ -328,7 +330,9 @@ therapyl1nk/
 │   │   ├── mhwp_menu.py
 │   │   ├── patient_menu.py
 │   │   ├── prompts.py
-│   │   └── records_menu.py
+│   │   ├── records_menu.py
+│   │   ├── safety_menu.py
+│   │   └── statistics_menu.py
 │   ├── utils/       # constants, dates, validation and errors
 │   │   ├── __init__.py
 │   │   ├── constants.py

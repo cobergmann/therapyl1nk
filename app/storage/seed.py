@@ -99,32 +99,58 @@ PATIENTS = [
 # The MHWP is not listed: it is taken from the patient's own mhwp_id, because a patient
 # may only ever be booked with their own MHWP. patient8 is unallocated and gets nothing.
 
-# day offset, hour, username
+# How long before an appointment the patient asked for it. A whole week keeps every
+# request and confirmation safely in the past, whichever day the demo data is created on.
+REQUEST_LEAD_DAYS = 7
+
+# day offset, hour, username, hours the MHWP took to confirm
+# The confirmation gaps are deliberately mixed either side of 24 hours, so that the
+# admin dashboard shows a percentage rather than 0 or 100.
 CONFIRMED_APPOINTMENTS = [
-    (0, 10, "patient1"),
-    (0, 9, "patient4"),
-    (1, 14, "patient2"),
-    (1, 11, "patient6"),
-    (2, 11, "patient3"),
-    (2, 14, "patient4"),
-    (3, 10, "patient1"),
-    (3, 13, "patient5"),
-    (4, 15, "patient3"),
-    (4, 9, "patient7"),
+    (0, 10, "patient1", 2),
+    (0, 9, "patient4", 26),
+    (1, 14, "patient2", 5),
+    (1, 11, "patient6", 20),
+    (2, 11, "patient3", 1),
+    (2, 14, "patient4", 44),
+    (3, 10, "patient1", 3),
+    (3, 13, "patient5", 18),
+    (4, 15, "patient3", 30),
+    (4, 9, "patient7", 8),
 ]
 
-# day offset, hour, username, role, reason
+# day offset, hour, username, role, reason, hours after the request it was cancelled
 CANCELLED_APPOINTMENTS = [
-    (2, 16, "patient2", "patient", "Feeling unwell."),
-    (1, 15, "patient5", "mhwp", "Practitioner off sick."),
+    (2, 16, "patient2", "patient", "Feeling unwell.", 48),
+    (1, 15, "patient5", "mhwp", "Practitioner off sick.", 72),
 ]
 
-# day offset, hour, username
+# day offset, hour, username, hours ago the request was made
+# Counted back from now rather than from the appointment, so that the count of requests
+# still waiting after 24 hours means the same thing on any day of the week.
 REQUESTED_APPOINTMENTS = [
-    (3, 14, "patient1"),
-    (3, 15, "patient7"),
-    (4, 10, "patient4"),
-    (4, 11, "patient3"),
+    (3, 14, "patient1", 4),
+    (3, 15, "patient7", 30),
+    (4, 10, "patient4", 2),
+    (4, 11, "patient3", 50),
+]
+
+# How many weeks of past appointments the seed creates, so that the admin dashboard
+# has history to compare the current week against.
+HISTORY_WEEKS = 8
+
+# Standing weekly appointments, used to fill the weeks before this one. Each row repeats
+# on its own cadence: 1 is every week, 2 is every second week. The slots are the same ones
+# the patient has in the current week, so a patient keeps their usual hour with their MHWP.
+# (day offset, hour, username, weeks between appointments, hours taken to confirm)
+RECURRING_APPOINTMENTS = [
+    (0, 10, "patient1", 1, 3),
+    (1, 14, "patient2", 2, 21),
+    (2, 11, "patient3", 1, 28),
+    (0, 9, "patient4", 1, 6),
+    (3, 13, "patient5", 2, 14),
+    (1, 11, "patient6", 1, 36),
+    (4, 9, "patient7", 2, 9),
 ]
 
 # username -> [(day offset, timestamp, text)]
@@ -261,6 +287,7 @@ def create_demo_data(repo: Repository) -> None:
         repo.add("users", patient.to_dict(), audit=False)
     seed_moods(repo)
     seed_appointments(repo)
+    seed_appointment_history(repo)
     seed_journals(repo)
 
 
@@ -327,7 +354,7 @@ def seed_appointments(repo: Repository) -> None:
     week_start = today - timedelta(days=today.weekday())
 
     for appointment in CONFIRMED_APPOINTMENTS:
-        day_offset, hour, username = appointment
+        day_offset, hour, username, hours_to_confirm = appointment
 
         patient = repo.get_user_by_username(username)
 
@@ -338,19 +365,23 @@ def seed_appointments(repo: Repository) -> None:
             week_start + timedelta(days=day_offset), time(hour=hour)
         )
         end = start + timedelta(minutes=SLOT_MINUTES)
+        requested_at = start - timedelta(days=REQUEST_LEAD_DAYS)
+        confirmed_at = requested_at + timedelta(hours=hours_to_confirm)
 
         appointment = Appointment(
-            patient["id"],
-            patient["mhwp_id"],
-            datetime_to_str(start),
-            datetime_to_str(end),
-            Appointment.CONFIRMED,
+            patient_id=patient["id"],
+            mhwp_id=patient["mhwp_id"],
+            start=datetime_to_str(start),
+            end=datetime_to_str(end),
+            status=Appointment.CONFIRMED,
+            requested_at=datetime_to_str(requested_at),
+            confirmed_at=datetime_to_str(confirmed_at),
         )
 
         repo.add("appointments", appointment.to_dict(), audit=False)
 
     for appointment in CANCELLED_APPOINTMENTS:
-        day_offset, hour, username, role, reason = appointment
+        day_offset, hour, username, role, reason, hours_to_cancel = appointment
 
         patient = repo.get_user_by_username(username)
 
@@ -361,18 +392,22 @@ def seed_appointments(repo: Repository) -> None:
             week_start + timedelta(days=day_offset), time(hour=hour)
         )
         end = start + timedelta(minutes=SLOT_MINUTES)
+        requested_at = start - timedelta(days=REQUEST_LEAD_DAYS)
+        cancelled_at = requested_at + timedelta(hours=hours_to_cancel)
 
         # The model stores the id of whoever cancelled, so the role is resolved here.
         cancelled_by = patient["id"] if role == "patient" else patient["mhwp_id"]
 
         appointment = Appointment(
-            patient["id"],
-            patient["mhwp_id"],
-            datetime_to_str(start),
-            datetime_to_str(end),
-            Appointment.CANCELLED,
-            cancelled_by,
-            reason,
+            patient_id=patient["id"],
+            mhwp_id=patient["mhwp_id"],
+            start=datetime_to_str(start),
+            end=datetime_to_str(end),
+            status=Appointment.CANCELLED,
+            requested_at=datetime_to_str(requested_at),
+            cancelled_at=datetime_to_str(cancelled_at),
+            cancelled_by=cancelled_by,
+            reason=reason,
         )
 
         repo.add("appointments", appointment.to_dict(), audit=False)
@@ -382,7 +417,7 @@ def seed_appointments(repo: Repository) -> None:
     next_week_start = week_start + timedelta(days=7)
 
     for appointment in REQUESTED_APPOINTMENTS:
-        day_offset, hour, username = appointment
+        day_offset, hour, username, hours_ago = appointment
 
         patient = repo.get_user_by_username(username)
 
@@ -393,16 +428,67 @@ def seed_appointments(repo: Repository) -> None:
             next_week_start + timedelta(days=day_offset), time(hour=hour)
         )
         end = start + timedelta(minutes=SLOT_MINUTES)
+        requested_at = datetime.now() - timedelta(hours=hours_ago)
 
         appointment = Appointment(
-            patient["id"],
-            patient["mhwp_id"],
-            datetime_to_str(start),
-            datetime_to_str(end),
-            Appointment.REQUESTED,
+            patient_id=patient["id"],
+            mhwp_id=patient["mhwp_id"],
+            start=datetime_to_str(start),
+            end=datetime_to_str(end),
+            status=Appointment.REQUESTED,
+            requested_at=datetime_to_str(requested_at),
         )
 
         repo.add("appointments", appointment.to_dict(), audit=False)
+
+
+def seed_appointment_history(repo: Repository) -> None:
+    """This function seeds past appointments into the appointment collection.
+
+    Each row of RECURRING_APPOINTMENTS repeats on its own cadence across the HISTORY_WEEKS
+    weeks before this one. Past appointments are always confirmed, because a requested
+    appointment that is weeks old would sit in its MHWP's queue forever.
+    """
+
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+
+    for weeks_ago in range(1, HISTORY_WEEKS + 1):
+        for appointment in RECURRING_APPOINTMENTS:
+            day_offset, hour, username, every, hours_to_confirm = appointment
+
+            if weeks_ago % every != 0:
+                continue
+
+            patient = repo.get_user_by_username(username)
+
+            if patient is None:
+                continue
+
+            start = datetime.combine(
+                week_start - timedelta(weeks=weeks_ago) + timedelta(days=day_offset),
+                time(hour=hour),
+            )
+            end = start + timedelta(minutes=SLOT_MINUTES)
+            requested_at = start - timedelta(days=REQUEST_LEAD_DAYS)
+
+            # The gap is nudged week by week so the all-time figures differ from this
+            # week's, rather than repeating one flat number across the whole history.
+            confirmed_at = requested_at + timedelta(
+                hours=hours_to_confirm + (weeks_ago % 4) * 8
+            )
+
+            appointment = Appointment(
+                patient_id=patient["id"],
+                mhwp_id=patient["mhwp_id"],
+                start=datetime_to_str(start),
+                end=datetime_to_str(end),
+                status=Appointment.CONFIRMED,
+                requested_at=datetime_to_str(requested_at),
+                confirmed_at=datetime_to_str(confirmed_at),
+            )
+
+            repo.add("appointments", appointment.to_dict(), audit=False)
 
 
 def seed_journals(repo: Repository) -> None:

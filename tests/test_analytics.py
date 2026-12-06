@@ -139,22 +139,26 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertEqual(len(self.repo.get_all("email_log")), 1)
         self.assertEqual(service.email_alerts(session.user.id), [])
 
-    def test_admin_summary_counts_the_demo_users(self):
+    def test_statistics_count_the_demo_users(self):
         service = AnalyticsService(self.repo, self.login("admin"))
-        admin = service.admin_summary()
-        self.assertEqual(admin["patients"], 8)
-        self.assertEqual(admin["mhwps"], 3)
-        self.assertEqual(admin["unallocated"], 1)
-        self.assertEqual(admin["disabled"], 0)
-        self.assertEqual(
-            admin["week_start"], date.today() - timedelta(days=date.today().weekday())
-        )
+        users = service.user_statistics()
+        self.assertEqual(users["patients"], 8)
+        self.assertEqual(users["mhwps"], 3)
+        self.assertEqual(users["unallocated"], 1)
+        self.assertEqual(users["disabled"], 0)
         self.assertEqual(
             [
-                (row["name"], row["patients"], row["confirmed_this_week"])
-                for row in admin["per_mhwp"]
+                (row["name"], row["patients"])
+                for row in service.allocation_statistics()
             ],
-            [("Ben Jones", 3, 5), ("Priya Shah", 2, 3), ("Tom O'Neill", 2, 2)],
+            [("Ben Jones", 3), ("Priya Shah", 2), ("Tom O'Neill", 2)],
+        )
+        self.assertEqual(
+            {
+                row["name"]: row["confirmed_this_week"]
+                for row in service.booking_statistics()
+            },
+            {"Ben Jones": 5, "Priya Shah": 3, "Tom O'Neill": 2},
         )
 
     def test_only_confirmed_bookings_this_week_are_counted(self):
@@ -164,15 +168,17 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         monday = date.today() - timedelta(days=date.today().weekday())
         # Counted against what the seed already gave Ben, so editing the seed
         # tables does not break this test.
-        before = service.admin_summary()["per_mhwp"][0]["confirmed_this_week"]
+        def ben():
+            rows = service.booking_statistics()
+            return next(row for row in rows if row["name"] == "Ben Jones")
+
+        before = ben()["confirmed_this_week"]
         self._add_appointment(alice["id"], mhwp["id"], monday, "CONFIRMED")
         self._add_appointment(alice["id"], mhwp["id"], monday, "REQUESTED")
         self._add_appointment(
             alice["id"], mhwp["id"], monday + timedelta(days=7), "CONFIRMED"
         )
-        ben = service.admin_summary()["per_mhwp"][0]
-        self.assertEqual(ben["name"], "Ben Jones")
-        self.assertEqual(ben["confirmed_this_week"], before + 1)
+        self.assertEqual(ben()["confirmed_this_week"], before + 1)
 
     def _add_appointment(self, patient_id, mhwp_id, day, status, cancelled_by=None):
         start = datetime(day.year, day.month, day.day, 10, 0)
@@ -235,6 +241,28 @@ class TestAnalyticsPlaceholders(RepoTestCase):
             "band": "minimal",
             "taken_at": taken_at,
         })
+
+    def test_seeded_appointments_carry_the_right_timestamps(self):
+        appointments = self.repo.get_all("appointments")
+        self.assertTrue(appointments)
+
+        for appointment in appointments:
+            with self.subTest(appointment_id=appointment["id"]):
+                self.assertIsNotNone(appointment["requested_at"])
+
+                if appointment["status"] == "CONFIRMED":
+                    self.assertIsNotNone(appointment["confirmed_at"])
+                    self.assertIsNone(appointment["cancelled_at"])
+
+                if appointment["status"] == "CANCELLED":
+                    self.assertIsNotNone(appointment["cancelled_at"])
+                    self.assertIsNotNone(
+                        self.repo.get("users", appointment["cancelled_by"])
+                    )
+                    self.assertNotEqual(appointment["reason"], "")
+
+                if appointment["status"] == "REQUESTED":
+                    self.assertIsNone(appointment["confirmed_at"])
 
     def test_seed_covers_allocated_patients_and_leaves_hugo_blank(self):
         moods = self.repo.get_all("moods")
@@ -345,20 +373,25 @@ class TestMhwpMenu(RepoTestCase):
         text = self._run(["nope", "0"])
         self.assertIn("whole number", text)
 
-    def test_admin_summary_is_on_the_admin_menu(self):
+    def test_service_statistics_are_on_the_admin_menu(self):
         session = self.login("admin")
         service = cli_app.build_services(self.repo, session)
         output = io.StringIO()
 
+        # admin menu 5, then each view in turn, each followed by the pause,
+        # then back and log out
         with (
-            mock.patch("builtins.input", side_effect=["5", "0"]),
+            mock.patch(
+                "builtins.input",
+                side_effect=["5", "1", "", "2", "", "3", "", "0", "0"],
+            ),
             redirect_stdout(output),
         ):
             run_admin_menu(service)
 
         text = output.getvalue()
 
-        self.assertIn("SUMMARY", text)
+        self.assertIn("SERVICE STATISTICS", text)
         self.assertIn("Patients: 8", text)
         self.assertIn("Unallocated: 1", text)
         self.assertIn("Ben Jones", text)

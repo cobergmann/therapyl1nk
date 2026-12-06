@@ -12,15 +12,25 @@ from app.utils.errors import DataFileError
 
 class TestUsers(unittest.TestCase):
     def test_a_patient_is_the_same_after_to_dict_and_from_dict(self):
-        alice = Patient("patient1", "Alice", "Smith", "alice@example.com", "mum@example.com",
-                        mhwp_id=2, conditions=["Anxiety"], user_id=5)
+        alice = Patient(
+            "patient1",
+            "Alice",
+            "Smith",
+            "alice@example.com",
+            "mum@example.com",
+            mhwp_id=2,
+            conditions=["Anxiety"],
+            user_id=5,
+        )
         loaded = Patient.from_dict(alice.to_dict())
         self.assertEqual(loaded.to_dict(), alice.to_dict())
 
     def test_user_from_dict_picks_the_right_class(self):
-        users = [Admin("admin", "Sam", "Taylor", "admin@example.com"),
-                 MHWP("mhwp1", "Ben", "Jones", "ben@example.com", "Counselling"),
-                 Patient("patient1", "Alice", "Smith", "alice@example.com")]
+        users = [
+            Admin("admin", "Sam", "Taylor", "admin@example.com"),
+            MHWP("mhwp1", "Ben", "Jones", "ben@example.com", "Counselling"),
+            Patient("patient1", "Alice", "Smith", "alice@example.com"),
+        ]
         for user in users:
             loaded = user_from_dict(user.to_dict())
             self.assertEqual(type(loaded), type(user))
@@ -48,17 +58,61 @@ class TestUsers(unittest.TestCase):
 
 
 class TestOtherRecords(unittest.TestCase):
-    def test_appointment(self):
-        appointment = Appointment(5, 2, "2026-11-12T14:00", "2026-11-12T15:00")
+    def test_appointment_requested(self):
+        appointment = Appointment(
+            5,
+            2,
+            "2026-11-12T14:00",
+            "2026-11-12T15:00",
+            requested_at="2026-11-10T14:00",
+        )
         self.assertEqual(appointment.status, Appointment.REQUESTED)
         loaded = Appointment.from_dict(appointment.to_dict())
         self.assertEqual(loaded.to_dict(), appointment.to_dict())
+
+    def test_appointment_cancelled(self):
+        appointment = Appointment(
+            5,
+            2,
+            "2026-11-12T14:00",
+            "2026-11-12T15:00",
+            status=Appointment.CANCELLED,
+            requested_at="2026-11-10T14:00",
+            confirmed_at="2026-11-10T15:00",
+            cancelled_at="2026-11-11T14:00",
+            cancelled_by=2,
+            reason="Out sick",
+        )
+        self.assertEqual(appointment.status, Appointment.CANCELLED)
+        loaded = Appointment.from_dict(appointment.to_dict())
+        self.assertEqual(loaded.to_dict(), appointment.to_dict())
+
+    def test_appointment_timestamps_are_saved_and_loaded(self):
+        # The round-trip tests above compare to_dict() with to_dict(), so they pass
+        # even when to_dict() drops a field. These assert the keys are really there.
+        appointment = Appointment(
+            5,
+            2,
+            "2026-11-12T14:00",
+            "2026-11-12T15:00",
+            status=Appointment.CANCELLED,
+            requested_at="2026-11-10T14:00",
+            confirmed_at="2026-11-10T15:00",
+            cancelled_at="2026-11-11T14:00",
+        )
+        saved = appointment.to_dict()
+        self.assertEqual(saved["requested_at"], "2026-11-10T14:00")
+        self.assertEqual(saved["confirmed_at"], "2026-11-10T15:00")
+        self.assertEqual(saved["cancelled_at"], "2026-11-11T14:00")
+        self.assertEqual(Appointment.from_dict(saved).requested_at, "2026-11-10T14:00")
 
     def test_mood_and_journal(self):
         mood = MoodEntry(5, "2026-11-09", 3, "Slept badly")
         self.assertEqual(MoodEntry.from_dict(mood.to_dict()).to_dict(), mood.to_dict())
         entry = JournalEntry(5, "2026-11-09T21:14", "Walked by the river.")
-        self.assertEqual(JournalEntry.from_dict(entry.to_dict()).to_dict(), entry.to_dict())
+        self.assertEqual(
+            JournalEntry.from_dict(entry.to_dict()).to_dict(), entry.to_dict()
+        )
 
     def test_resource_loads_from_catalogue_dictionary(self):
         data = {

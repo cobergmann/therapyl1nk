@@ -35,6 +35,15 @@ class MHWPServiceTests(RepoTestCase):
 
         self.assertEqual(updated.conditions, [])
 
+    def test_adding_empty_conditions_does_not_clear_existing_conditions(self):
+        self.service.set_conditions(self.patient["id"], ["Anxiety"])
+
+        with self.assertRaises(ValidationError):
+            self.service.add_conditions(self.patient["id"], [])
+
+        updated = self.repo.get("users", self.patient["id"])
+        self.assertEqual(updated["conditions"], ["Anxiety"])
+
     def test_invalid_condition_does_not_change_saved_record(self):
         before = self.repo.get("users", self.patient["id"])
 

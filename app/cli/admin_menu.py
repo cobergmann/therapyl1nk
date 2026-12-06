@@ -1,4 +1,4 @@
-"""Admin menu. P2 owns allocate, edit, disable and delete. P5 owns the summary."""
+"""Admin menu. P2 owns allocate, edit, disable and delete."""
 
 from __future__ import annotations
 
@@ -195,37 +195,3 @@ def audit_log_action(s: Services) -> None:
             print(f"{timestamp} | {entry['actor']} | {entry['description']}")
         if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
             return
-
-
-def action_summary(s: Services) -> None:
-    """A-e. Print this week's patient, MHWP and booking summary."""
-    analytics = getattr(s, "analytics", None)
-
-    if analytics is None:
-        info("coming soon")
-        return
-
-    _print_summary(analytics.admin_summary())
-
-
-def _print_summary(summary: dict) -> None:
-    """Print A-e in the layout from the interface preview."""
-    week = summary["week_start"].strftime("%a %d %b %Y")
-
-    print(f"SUMMARY  (week of {week})")
-
-    print(
-        f" Patients: {summary['patients']}  "
-        f"MHWPs: {summary['mhwps']}  "
-        f"Unallocated: {summary['unallocated']}  "
-        f"Disabled users: {summary['disabled']}"
-    )
-
-    print(f" {'MHWP':<18} {'Patients':<10} Confirmed this week")
-
-    for row in summary["per_mhwp"]:
-        print(
-            f" {row['name']:<18} "
-            f"{row['patients']:<10} "
-            f"{row['confirmed_this_week']}"
-        )

@@ -8,7 +8,13 @@ import unittest
 
 from app.services.auth import AuthService, Session
 from app.storage.repository import Repository
-from app.storage.seed import create_demo_data
+from app.storage.seed import (
+    CANCELLED_APPOINTMENTS,
+    CONFIRMED_APPOINTMENTS,
+    JOURNALS,
+    REQUESTED_APPOINTMENTS,
+    create_demo_data,
+)
 from app.models.user import MHWP, Admin, Patient
 from app.utils.errors import AuthError, DataFileError, PermissionDenied
 from tests.base import RepoTestCase
@@ -54,10 +60,20 @@ class TestDemoDataAndLogin(unittest.TestCase):
         self.assertEqual(self.auth.login("patient8", "").user.mhwp_id, None)
         self.assertNotEqual(self.auth.login("patient1", "").user.mhwp_id, None)
 
-    def test_demo_data_has_users_and_mood_history(self):
+    def test_demo_data_has_users_moods_appointments_and_journals(self):
         self.assertEqual(len(self.repo.get_all("users")), 12)
         self.assertEqual(len(self.repo.get_all("moods")), 7 * 30)
-        for collection in ["appointments", "journals", "assessments", "email_log", "audit_log"]:
+        self.assertEqual(
+            len(self.repo.get_all("appointments")),
+            len(CONFIRMED_APPOINTMENTS)
+            + len(CANCELLED_APPOINTMENTS)
+            + len(REQUESTED_APPOINTMENTS),
+        )
+        self.assertEqual(
+            len(self.repo.get_all("journals")),
+            sum(len(entries) for entries in JOURNALS.values()),
+        )
+        for collection in ["assessments", "email_log", "audit_log"]:
             self.assertEqual(self.repo.get_all(collection), [])
 
     def test_missing_user_fields_raise_a_data_error(self):

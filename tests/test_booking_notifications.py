@@ -9,6 +9,10 @@ from tests.base import RepoTestCase
 class BookingNotificationTests(RepoTestCase):
     def setUp(self):
         super().setUp()
+
+        # clear seeded appointments to keep tests isolated
+        self.repo._save("appointments", [])
+
         self.email = EmailService(
             self.repo,
             Path(self.tmp.name) / "config.json",

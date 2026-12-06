@@ -20,13 +20,16 @@ class TestAuditLog(RepoTestCase):
         ben = MHWPService(self.repo, self.login("mhwp1"))
         alice = PatientService(self.repo, self.login("patient1"))
         ben.set_conditions(alice.user.id, ["Anxiety"])
-        alice.add_journal("Private journal text")
+        entry = alice.add_journal("Private journal text")
 
         reopened = Repository(self.repo.data_folder)
         admin = AdminService(reopened, self.login("admin"))
         journal, conditions = admin.audit_history()[:2]
         self.assertEqual(journal["actor"], "Alice Smith (patient1)")
-        self.assertEqual(journal["description"], "Added journal entry #1 for Alice Smith (patient1)")
+        self.assertEqual(
+            journal["description"],
+            f"Added journal entry #{entry.id} for Alice Smith (patient1)",
+        )
         self.assertEqual(conditions["actor"], "Ben Jones (mhwp1)")
         self.assertEqual(conditions["description"], "Updated conditions for Alice Smith (patient1)")
         self.assertNotIn("Anxiety", str(conditions))

@@ -70,12 +70,12 @@ class MHWPService(BaseService):
         patient = self._allocated_patient(patient_id)
         additions = self._validated_conditions(conditions)
 
-        if additions:
-            patient.conditions = validate_conditions(
-                [*patient.conditions, *additions]
-            )
-        else:
-            patient.conditions = []
+        if not additions:
+            raise ValidationError("Choose at least one condition to add.")
+
+        patient.conditions = validate_conditions(
+            [*patient.conditions, *additions]
+        )
 
         self.repo.update("users", patient.to_dict(), actor=self.user)
 

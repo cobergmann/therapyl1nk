@@ -253,7 +253,9 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [x] **c.** Add information to a patient’s record, such as condition, notes, etc
 
-  <sub>**Plan:** Notes carry date and author; append only, never deleted</sub>
+  <sub>**Plan:** Notes carry date and author; append only, never deleted or modified</sub>
+
+  <sub>**Reason:** Notes cannot be edited or deleted to preserve an audit trail and prevent unauthorised or accidental changes to the patient's record. This keeps a clear record of who added each note and when.</sub>
 
   <sub>**Code:** [`app/services/mhwp.py`](app/services/mhwp.py), [`app/cli/records_menu.py`](app/cli/records_menu.py).</sub>
 

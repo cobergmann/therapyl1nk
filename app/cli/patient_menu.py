@@ -23,6 +23,7 @@ from app.cli.prompts import (
 from app.services.analytics import format_trend_summary
 from app.cli import assessment_menu
 from app.cli import safety_menu
+from app.cli import waiting_list_menu
 
 from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
@@ -63,6 +64,13 @@ def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
             # The service wrote the message for the user; we just show it.
             fail(str(error))
 
+def _run_patient_menu(action_menu: dict, s: Services) -> None:
+    logout = action_menu.pop(0)
+    action_menu[max(action_menu) + 1] = ("Waiting list", waiting_list_menu.run)
+    action_menu[0] = logout
+    _menu_loop("PATIENT MENU", action_menu, s)
+
+
 def run(s: Services) -> None:
     """Entry point. cli/app.py calls this through ROLE_MENUS["patient"](services)."""
     # s.patient is the PatientService that app.build_services made for this login.
@@ -73,8 +81,7 @@ def run(s: Services) -> None:
 
     _show_exercises_for_today(s)
     
-    _menu_loop(
-        "PATIENT MENU",
+    _run_patient_menu(
         {
             1: ("My profile", profile_action),
             2: ("My mood", mood_menu_action),

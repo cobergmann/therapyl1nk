@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, date, time, timedelta
 from pathlib import Path
@@ -21,6 +22,9 @@ from app.utils.errors import (
 from app.services.email import EmailService
 from app.utils.errors import NotFound
 from app.utils.dates import datetime_to_str, datetime_from_str, human, now_str
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -196,20 +200,23 @@ class BookingService(BaseService):
 
         appointment = Appointment.from_dict(appointment_data)
         self._notify(appointment, "cancelled")
+        self._notify_waiting_list(appointment)
+        return appointment
+
+    def _notify_waiting_list(self, appointment: Appointment) -> None:
+        """Report offer failures after the appointment change has been saved."""
         try:
             self._offer_waiting_list_slot(appointment)
-        except AppError as error:
-            raise AppError(
-                f"Appointment cancelled, but the waiting list could not be processed. {error}"
-            ) from error
-        return appointment
+        except (AppError, ValueError) as error:
+            logger.warning("Could not offer the freed slot for appointment #%s. %s", appointment.id, error)
 
     def _offer_waiting_list_slot(self, appointment: Appointment) -> None:
         """Email the first eligible patient about a newly available future slot."""
         entries = self.repo.find("waiting_list", mhwp_id=appointment.mhwp_id)
         if not entries:
             return
-        start = datetime.fromisoformat(appointment.start)
+        # Older appointment records may also include seconds.
+        start = datetime_from_str(appointment.start[:16])
         if start <= datetime.now():
             return
         mhwp = self.repo.get("users", appointment.mhwp_id)
@@ -366,6 +373,7 @@ class BookingService(BaseService):
         self.repo.update("appointments", appointment_data, actor=self.user)
 
         self._notify(appointment, "rescheduled", previous_start=previous_start)
+        self._notify_waiting_list(Appointment.from_dict(appointment_data))
 
         return appointment
 

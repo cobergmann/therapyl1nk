@@ -10,7 +10,8 @@ from app.models.appointment import Appointment
 from app.services.admin import AdminService
 from app.services.booking import BookingService
 from app.services.email import EmailService
-from app.utils.errors import AppError, DataFileError, InvalidState, PermissionDenied
+from app.utils.dates import human
+from app.utils.errors import DataFileError, InvalidState, PermissionDenied
 from tests.base import RepoTestCase
 
 
@@ -81,6 +82,21 @@ class TestWaitingList(RepoTestCase):
         self.assertEqual(len(self.repo.get_all("email_log")), 2)
         self.assertEqual(len(self.repo.get_all("waiting_list")), 1)
 
+    def test_rescheduling_offers_the_old_slot(self):
+        alice = self.booking("patient1")
+        self.booking("patient2").join_waiting_list()
+        old = alice.request(alice.user.mhwp_id, self.start)
+
+        new = alice.reschedule(old.id, self.start + timedelta(days=1))
+
+        self.assertEqual(self.repo.get("appointments", old.id)["status"], Appointment.CANCELLED)
+        self.assertEqual(new.status, Appointment.REQUESTED)
+        offers = self.repo.find("email_log", subject="TherapyLink appointment slot available")
+        self.assertEqual([offer["to"] for offer in offers], ["omar.haddad@example.com"])
+        copy = self.email.outbox_dir / offers[0]["outbox_file"]
+        self.assertIn(human(self.start), copy.read_text())
+        self.assertEqual(self.repo.get_all("waiting_list"), [])
+
     def test_waiting_list_remains_if_an_offer_cannot_be_saved(self):
         alice = self.booking("patient1")
         self.booking("patient2").join_waiting_list()
@@ -88,9 +104,11 @@ class TestWaitingList(RepoTestCase):
 
         with (patch.object(alice, "_notify"),
               patch.object(self.email, "send", side_effect=DataFileError("Outbox failed."))):
-            with self.assertRaisesRegex(AppError, "Appointment cancelled"):
-                alice.cancel(appointment.id)
+            with self.assertLogs("app.services.booking", level="WARNING") as warnings:
+                cancelled = alice.cancel(appointment.id)
 
+        self.assertIn("Outbox failed", warnings.output[0])
+        self.assertEqual(cancelled.status, Appointment.CANCELLED)
         self.assertEqual(
             self.repo.get("appointments", appointment.id)["status"], Appointment.CANCELLED
         )

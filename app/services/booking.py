@@ -10,6 +10,7 @@ from app.models.user import MHWP, Patient, user_from_dict
 from app.services.base import BaseService
 from app.services.email import EmailService
 from app.utils.errors import (
+    AppError,
     ValidationError,
     PermissionDenied,
     NotFound,
@@ -19,7 +20,7 @@ from app.utils.errors import (
 
 from app.services.email import EmailService
 from app.utils.errors import NotFound
-from app.utils.dates import datetime_to_str, datetime_from_str, now_str
+from app.utils.dates import datetime_to_str, datetime_from_str, human, now_str
 
 
 @dataclass
@@ -133,6 +134,38 @@ class BookingService(BaseService):
         appointment.id = new_id
         return appointment
 
+    def join_waiting_list(self) -> None:
+        """Join the waiting list for the patient's currently assigned MHWP."""
+        self._require_role("patient")
+        self._require_active()
+        patient = self.repo.get("users", self.user.id)
+        if patient is None:
+            raise NotFound("Patient record not found.")
+        mhwp_id = patient.get("mhwp_id")
+        if mhwp_id is None:
+            raise InvalidState("You need an assigned MHWP to join the waiting list.")
+        mhwp = self.repo.get("users", mhwp_id)
+        if mhwp is None or mhwp.get("is_disabled"):
+            raise InvalidState("Your assigned MHWP is unavailable.")
+
+        entries = self.repo.find("waiting_list", patient_id=self.user.id)
+        if entries:
+            if entries[0]["mhwp_id"] == mhwp_id:
+                raise AlreadyExists("You are already on the waiting list.")
+            self.repo.delete("waiting_list", entries[0]["id"], actor=self.user)
+        self.repo.add(
+            "waiting_list", {"patient_id": self.user.id, "mhwp_id": mhwp_id}, actor=self.user
+        )
+
+    def leave_waiting_list(self) -> None:
+        """Remove the patient's waiting list entry."""
+        self._require_role("patient")
+        self._require_active()
+        entries = self.repo.find("waiting_list", patient_id=self.user.id)
+        if not entries:
+            raise NotFound("You are not on the waiting list.")
+        self.repo.delete("waiting_list", entries[0]["id"], actor=self.user)
+
     def cancel(self, appointment_id: int, reason: str = "") -> Appointment:
 
         self._require_active()
@@ -163,7 +196,51 @@ class BookingService(BaseService):
 
         appointment = Appointment.from_dict(appointment_data)
         self._notify(appointment, "cancelled")
+        try:
+            self._offer_waiting_list_slot(appointment)
+        except AppError as error:
+            raise AppError(
+                f"Appointment cancelled, but the waiting list could not be processed. {error}"
+            ) from error
         return appointment
+
+    def _offer_waiting_list_slot(self, appointment: Appointment) -> None:
+        """Email the first eligible patient about a newly available future slot."""
+        entries = self.repo.find("waiting_list", mhwp_id=appointment.mhwp_id)
+        if not entries:
+            return
+        start = datetime.fromisoformat(appointment.start)
+        if start <= datetime.now():
+            return
+        mhwp = self.repo.get("users", appointment.mhwp_id)
+        if mhwp is None or mhwp.get("is_disabled"):
+            return
+
+        for entry in entries:
+            patient_id = entry["patient_id"]
+            if patient_id == appointment.patient_id:
+                continue
+            patient = self.repo.get("users", patient_id)
+            if (
+                patient is None
+                or patient.get("is_disabled")
+                or patient.get("mhwp_id") != appointment.mhwp_id
+            ):
+                continue
+            bookings = self.repo.find("appointments", patient_id=patient_id, start=appointment.start)
+            if any(booking["status"] != Appointment.CANCELLED for booking in bookings):
+                continue
+
+            status = self.email_service.send(
+                patient["email"],
+                "TherapyLink appointment slot available",
+                f"An appointment with your MHWP is available on {human(start)}.\n"
+                "If the time works for you, sign in to TherapyLink to request it.",
+                actor=self.user,
+            )
+            self.last_notification_statuses.append(status)
+            self.repo.delete("waiting_list", entry["id"], actor=self.user)
+            return
 
     def confirm(self, appointment_id: int) -> Appointment:
         """M-b. Only REQUESTED can be confirmed. On success: notify_appointment(appt, "confirmed")."""

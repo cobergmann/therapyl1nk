@@ -49,8 +49,13 @@ def ask_email(prompt: str, optional: bool = False) -> str | None:
     return ask(prompt, validate_email, optional)
 
 
-def ask_conditions(prompt: str, optional: bool = False) -> list[str] | None:
-    options = CONDITIONS + ["(none)"]  # added for overwriting
+def ask_conditions(
+    prompt: str,
+    optional: bool = False,
+    *,
+    allow_clear: bool = True,
+) -> list[str] | None:
+    options = CONDITIONS + ["(none)"] if allow_clear else CONDITIONS
     _print_options(options)
     return ask(prompt, lambda raw: _conditions_from_raw(raw, options), optional)
 

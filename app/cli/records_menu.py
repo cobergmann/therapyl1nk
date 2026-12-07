@@ -60,8 +60,9 @@ def _patient_record_menu(service: MHWPService, patient_id: int) -> None:
             if choice == 1:
                 conditions = ask_conditions(
                     "Choose conditions to add by number (separate multiple "
-                    "numbers with commas), or choose (none) to clear: ",
+                    "numbers with commas, or 0 to go back with no action): ",
                     optional=True,
+                    allow_clear=False,
                 )
                 if conditions is not None:
                     service.add_conditions(patient_id, conditions)

@@ -8,23 +8,21 @@ from app.utils.errors import AlreadyExists, NotFound, PermissionDenied, Validati
 from tests.base import RepoTestCase
 
 
-
 class PatientServiceTestCase(RepoTestCase):
     def setUp(self):
         super().setUp()
 
         self.session = self.login("patient1")
 
-        # Remove pre-seeded mood history for this test patient
-        # to keep patient service tests isolated.
-        for mood in self.repo.find(
-            "moods", patient_id=self.session.user.id
-        ):
+        # Remove pre-seeded mood history and journal entries for this test
+        # patient to keep patient service tests isolated.
+        for mood in self.repo.find("moods", patient_id=self.session.user.id):
             self.repo.delete("moods", mood["id"])
 
-        self.patient_service = PatientService(
-            self.repo, self.session
-        )
+        # clear seeded journals to keep tests isolated
+        self.repo._save("journals", [])
+
+        self.patient_service = PatientService(self.repo, self.session)
 
 
 class TestPatientServiceInit(PatientServiceTestCase):
@@ -101,30 +99,42 @@ class TestMoodToday(PatientServiceTestCase):
     def test_returns_latest_mood_for_this_patient_today(self):
         today = "2026-11-23"
         patient_id = self.session.user.id
-        self.repo.add("moods", {
-            "patient_id": patient_id,
-            "date": today,
-            "level": 2,
-            "comment": "Earlier",
-        })
-        latest_id = self.repo.add("moods", {
-            "patient_id": patient_id,
-            "date": today,
-            "level": 5,
-            "comment": "Latest",
-        })
-        self.repo.add("moods", {
-            "patient_id": patient_id,
-            "date": "2026-11-22",
-            "level": 1,
-            "comment": "Yesterday",
-        })
-        self.repo.add("moods", {
-            "patient_id": patient_id + 1,
-            "date": today,
-            "level": 3,
-            "comment": "Another patient",
-        })
+        self.repo.add(
+            "moods",
+            {
+                "patient_id": patient_id,
+                "date": today,
+                "level": 2,
+                "comment": "Earlier",
+            },
+        )
+        latest_id = self.repo.add(
+            "moods",
+            {
+                "patient_id": patient_id,
+                "date": today,
+                "level": 5,
+                "comment": "Latest",
+            },
+        )
+        self.repo.add(
+            "moods",
+            {
+                "patient_id": patient_id,
+                "date": "2026-11-22",
+                "level": 1,
+                "comment": "Yesterday",
+            },
+        )
+        self.repo.add(
+            "moods",
+            {
+                "patient_id": patient_id + 1,
+                "date": today,
+                "level": 3,
+                "comment": "Another patient",
+            },
+        )
 
         with patch("app.services.patient.today_str", return_value=today):
             mood = self.patient_service.mood_today()
@@ -190,18 +200,24 @@ class TestListMoods(PatientServiceTestCase):
             ("2026-11-30", 5, "Future"),
         )
         for date, level, comment in records:
-            mood_ids[comment] = self.repo.add("moods", {
-                "patient_id": patient_id,
-                "date": date,
-                "level": level,
-                "comment": comment,
-            })
-        self.repo.add("moods", {
-            "patient_id": patient_id + 1,
-            "date": "2026-11-29",
-            "level": 6,
-            "comment": "Another patient",
-        })
+            mood_ids[comment] = self.repo.add(
+                "moods",
+                {
+                    "patient_id": patient_id,
+                    "date": date,
+                    "level": level,
+                    "comment": comment,
+                },
+            )
+        self.repo.add(
+            "moods",
+            {
+                "patient_id": patient_id + 1,
+                "date": "2026-11-29",
+                "level": 6,
+                "comment": "Another patient",
+            },
+        )
 
         with patch("app.services.patient.today_str", return_value="2026-11-29"):
             moods = self.patient_service.list_moods(days=3)
@@ -260,16 +276,24 @@ class TestJournals(PatientServiceTestCase):
         )
         expected_ids = []
         for timestamp, text in records:
-            expected_ids.append(self.repo.add("journals", {
-                "patient_id": patient_id,
-                "timestamp": timestamp,
-                "text": text,
-            }))
-        self.repo.add("journals", {
-            "patient_id": patient_id + 1,
-            "timestamp": "2026-11-29T12:00",
-            "text": "Another patient's entry",
-        })
+            expected_ids.append(
+                self.repo.add(
+                    "journals",
+                    {
+                        "patient_id": patient_id,
+                        "timestamp": timestamp,
+                        "text": text,
+                    },
+                )
+            )
+        self.repo.add(
+            "journals",
+            {
+                "patient_id": patient_id + 1,
+                "timestamp": "2026-11-29T12:00",
+                "text": "Another patient's entry",
+            },
+        )
 
         entries = self.patient_service.list_journals()
 

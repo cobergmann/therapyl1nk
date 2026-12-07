@@ -1,4 +1,4 @@
-"""Admin menu. P2 owns allocate, edit, disable and delete. P5 owns the summary."""
+"""Admin menu. P2 owns allocate, edit, disable and delete."""
 
 from __future__ import annotations
 
@@ -28,9 +28,10 @@ from app.utils.errors import AppError
 from app.utils.constants import MAX_LEN_SPECIALISATION
 from app.utils.dates import human
 
+from app.cli import statistics_menu
+
 if TYPE_CHECKING:  # needed to prevent circular imports
     from app.cli.app import Services
-
 
 
 def run(s: Services) -> None:
@@ -39,11 +40,10 @@ def run(s: Services) -> None:
         2: ("Edit a user", edit_user_action),
         3: ("Disable / enable a user", set_disabled_action),
         4: ("Delete a user", delete_action),
-        5: ("Summary", action_summary),
+        5: ("Service statistics", statistics_menu.run),
         6: ("Audit log", audit_log_action),
         0: ("Log out", None),
     }
-
 
     while True:
         print_menu(
@@ -159,19 +159,23 @@ def delete_action(s: Services):
     users = s.admin.list_patients() + s.admin.list_mhwps()
     selected_index = ask_choice(
         f"Which user? [1-{len(users)}, 0 to go back]: ",
-        [f"{user.username} {user.first_name} {user.last_name} ({user.role})" for user in users],
+        [
+            f"{user.username} {user.first_name} {user.last_name} ({user.role})"
+            for user in users
+        ],
     )
     selected = users[selected_index]
     if selected.role == "mhwp":
-        warn("Their appointments will be deleted and their patients will become unallocated.")
+        warn(
+            "Their appointments will be deleted and their patients will become unallocated."
+        )
     else:
         warn("Their appointments, moods, journals and assessments will be deleted.")
     if not ask_yes_no(f"Delete {selected.full_name()}? This cannot be undone. [y/N]: "):
         return
     s.admin.delete_user(selected.id)
     ok(f"{selected.full_name()} has been deleted.")
-    
-    
+
 
 def audit_log_action(s: Services) -> None:
     entries = s.admin.audit_history()
@@ -191,38 +195,3 @@ def audit_log_action(s: Services) -> None:
             print(f"{timestamp} | {entry['actor']} | {entry['description']}")
         if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
             return
-
-
-def action_summary(s: Services) -> None:
-    """A-e. Print this week's patient, MHWP and booking summary."""
-    analytics = getattr(s, "analytics", None)
-
-    if analytics is None:
-        info("coming soon")
-        return
-
-    _print_summary(analytics.admin_summary())
-
-
-def _print_summary(summary: dict) -> None:
-    """Print A-e in the layout from the interface preview."""
-    week = summary["week_start"].strftime("%a %d %b %Y")
-
-    print(f"SUMMARY  (week of {week})")
-
-    print(
-        f" Patients: {summary['patients']}  "
-        f"MHWPs: {summary['mhwps']}  "
-        f"Unallocated: {summary['unallocated']}  "
-        f"Disabled users: {summary['disabled']}"
-    )
-
-    print(f" {'MHWP':<18} {'Patients':<10} Confirmed this week")
-
-    for row in summary["per_mhwp"]:
-        print(
-            f" {row['name']:<18} "
-            f"{row['patients']:<10} "
-            f"{row['confirmed_this_week']}"
-        )
-

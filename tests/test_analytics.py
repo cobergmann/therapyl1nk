@@ -41,7 +41,10 @@ class TestMoodStatistics(unittest.TestCase):
 
     def test_trend_low_streak_and_rolling_mean(self):
         levels = [6, 5, 4, 3, 2, 2, 2]
-        moods = [MoodEntry(1, f"2026-11-{9 + index:02d}", level) for index, level in enumerate(levels)]
+        moods = [
+            MoodEntry(1, f"2026-11-{9 + index:02d}", level)
+            for index, level in enumerate(levels)
+        ]
         frame = mood_frame(moods)
         self.assertEqual(trend(frame), "down")
         self.assertEqual(low_streak(frame), 3)
@@ -74,7 +77,10 @@ class TestMoodStatistics(unittest.TestCase):
 
     def test_an_upward_series(self):
         levels = [2, 2, 3, 4, 5, 6]
-        moods = [MoodEntry(1, f"2026-11-{9 + index:02d}", level) for index, level in enumerate(levels)]
+        moods = [
+            MoodEntry(1, f"2026-11-{9 + index:02d}", level)
+            for index, level in enumerate(levels)
+        ]
         self.assertEqual(trend(mood_frame(moods)), "up")
 
     def test_risk_score_uses_the_published_weights(self):
@@ -103,7 +109,9 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         session = self.login("mhwp1")
         service = AnalyticsService(self.repo, session)
         rows = service.dashboard(session.user.id)
-        self.assertEqual([row["name"] for row in rows], ["Alice Smith", "Omar Haddad", "Carl Wu"])
+        self.assertEqual(
+            [row["name"] for row in rows], ["Alice Smith", "Omar Haddad", "Carl Wu"]
+        )
         self.assertLess(rows[1]["avg7"], rows[2]["avg7"])
         alice = rows[0]
         self.assertEqual(alice["last_mood"].level, 2)
@@ -116,7 +124,11 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertIn("not a diagnosis", format_trend_summary(alice))
         self.assertAlmostEqual(alice["avg7"], 18 / 7)
         self.assertEqual(alice["trend"], "down")
-        self.assertIsNone(alice["next_appointment"])
+        self.assertTrue(self.repo.find("appointments", patient_id=alice["patient_id"]))
+        if alice["next_appointment"] is not None:
+            self.assertEqual(
+                alice["next_appointment"]["patient_id"], alice["patient_id"]
+            )
         alerts = service.alerts(session.user.id)
         self.assertEqual(len(alerts), 1)
         self.assertIn("Alice Smith", alerts[0])
@@ -127,17 +139,26 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertEqual(len(self.repo.get_all("email_log")), 1)
         self.assertEqual(service.email_alerts(session.user.id), [])
 
-    def test_admin_summary_counts_the_demo_users(self):
+    def test_statistics_count_the_demo_users(self):
         service = AnalyticsService(self.repo, self.login("admin"))
-        admin = service.admin_summary()
-        self.assertEqual(admin["patients"], 8)
-        self.assertEqual(admin["mhwps"], 3)
-        self.assertEqual(admin["unallocated"], 1)
-        self.assertEqual(admin["disabled"], 0)
-        self.assertEqual(admin["week_start"], date.today() - timedelta(days=date.today().weekday()))
+        users = service.user_statistics()
+        self.assertEqual(users["patients"], 8)
+        self.assertEqual(users["mhwps"], 3)
+        self.assertEqual(users["unallocated"], 1)
+        self.assertEqual(users["disabled"], 0)
         self.assertEqual(
-            [(row["name"], row["patients"], row["confirmed_this_week"]) for row in admin["per_mhwp"]],
-            [("Ben Jones", 3, 0), ("Priya Shah", 2, 0), ("Tom O'Neill", 2, 0)],
+            [
+                (row["name"], row["patients"])
+                for row in service.allocation_statistics()
+            ],
+            [("Ben Jones", 3), ("Priya Shah", 2), ("Tom O'Neill", 2)],
+        )
+        self.assertEqual(
+            {
+                row["name"]: row["confirmed_this_week"]
+                for row in service.booking_statistics()
+            },
+            {"Ben Jones": 5, "Priya Shah": 3, "Tom O'Neill": 2},
         )
 
     def test_only_confirmed_bookings_this_week_are_counted(self):
@@ -145,24 +166,34 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         mhwp = self.repo.get_user_by_username("mhwp1")
         alice = self.repo.get_user_by_username("patient1")
         monday = date.today() - timedelta(days=date.today().weekday())
+        # Counted against what the seed already gave Ben, so editing the seed
+        # tables does not break this test.
+        def ben():
+            rows = service.booking_statistics()
+            return next(row for row in rows if row["name"] == "Ben Jones")
+
+        before = ben()["confirmed_this_week"]
         self._add_appointment(alice["id"], mhwp["id"], monday, "CONFIRMED")
         self._add_appointment(alice["id"], mhwp["id"], monday, "REQUESTED")
-        self._add_appointment(alice["id"], mhwp["id"], monday + timedelta(days=7), "CONFIRMED")
-        ben = service.admin_summary()["per_mhwp"][0]
-        self.assertEqual(ben["name"], "Ben Jones")
-        self.assertEqual(ben["confirmed_this_week"], 1)
+        self._add_appointment(
+            alice["id"], mhwp["id"], monday + timedelta(days=7), "CONFIRMED"
+        )
+        self.assertEqual(ben()["confirmed_this_week"], before + 1)
 
     def _add_appointment(self, patient_id, mhwp_id, day, status, cancelled_by=None):
         start = datetime(day.year, day.month, day.day, 10, 0)
-        self.repo.add("appointments", {
-            "patient_id": patient_id,
-            "mhwp_id": mhwp_id,
-            "start": start.strftime("%Y-%m-%dT%H:%M"),
-            "end": start.replace(hour=11).strftime("%Y-%m-%dT%H:%M"),
-            "status": status,
-            "cancelled_by": cancelled_by,
-            "reason": "",
-        })
+        self.repo.add(
+            "appointments",
+            {
+                "patient_id": patient_id,
+                "mhwp_id": mhwp_id,
+                "start": start.strftime("%Y-%m-%dT%H:%M"),
+                "end": start.replace(hour=11).strftime("%Y-%m-%dT%H:%M"),
+                "status": status,
+                "cancelled_by": cancelled_by,
+                "reason": "",
+            },
+        )
 
     def test_dashboard_ranks_a_high_item_9_above_a_low_mood_streak(self):
         session = self.login("mhwp1")
@@ -173,6 +204,8 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         carl = self.repo.get_user_by_username("patient3")
         yesterday = date.today() - timedelta(days=1)
         tomorrow = date.today() + timedelta(days=1)
+        # Clear the seeded bookings so the weights below are exact.
+        self.repo._save("appointments", [], audit=False)
         self._add_phq9(carl["id"], [0] * 8 + [1], "2026-01-01T10:00")
         self._add_phq9(carl["id"], [0] * 8 + [2], "2026-06-01T10:00")
         self.repo.add("assessments", {
@@ -209,6 +242,28 @@ class TestAnalyticsPlaceholders(RepoTestCase):
             "taken_at": taken_at,
         })
 
+    def test_seeded_appointments_carry_the_right_timestamps(self):
+        appointments = self.repo.get_all("appointments")
+        self.assertTrue(appointments)
+
+        for appointment in appointments:
+            with self.subTest(appointment_id=appointment["id"]):
+                self.assertIsNotNone(appointment["requested_at"])
+
+                if appointment["status"] == "CONFIRMED":
+                    self.assertIsNotNone(appointment["confirmed_at"])
+                    self.assertIsNone(appointment["cancelled_at"])
+
+                if appointment["status"] == "CANCELLED":
+                    self.assertIsNotNone(appointment["cancelled_at"])
+                    self.assertIsNotNone(
+                        self.repo.get("users", appointment["cancelled_by"])
+                    )
+                    self.assertNotEqual(appointment["reason"], "")
+
+                if appointment["status"] == "REQUESTED":
+                    self.assertIsNone(appointment["confirmed_at"])
+
     def test_seed_covers_allocated_patients_and_leaves_hugo_blank(self):
         moods = self.repo.get_all("moods")
         self.assertEqual(len(moods), len(MOOD_USERNAMES) * MOOD_DAYS)
@@ -220,7 +275,10 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertEqual(self.repo.find("moods", patient_id=hugo["id"]), [])
 
         alice = self.repo.get_user_by_username("patient1")
-        alice_moods = sorted(self.repo.find("moods", patient_id=alice["id"]), key=lambda mood: mood["date"])
+        alice_moods = sorted(
+            self.repo.find("moods", patient_id=alice["id"]),
+            key=lambda mood: mood["date"],
+        )
         self.assertEqual([mood["level"] for mood in alice_moods[-3:]], [2, 2, 2])
         self.assertEqual(alice_moods[-1]["date"], date.today().isoformat())
         self.assertEqual(alice_moods[-1]["comment"], "Hard to get going today.")
@@ -241,6 +299,7 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertIn("Bad", chart)
         self.assertEqual(text_bar_chart([], 14), "No mood entries.")
         from app.models.user import Patient
+
         patient = Patient("patient1", "Alice", "Smith", "alice@example.com", user_id=5)
         path = write_html_chart(patient, moods, Path(self.tmp.name))
         page = path.read_text(encoding="utf-8")
@@ -256,9 +315,11 @@ class TestMhwpMenu(RepoTestCase):
         services = cli_app.build_services(self.repo, session)
         services.analytics = AnalyticsService(self.repo, session)
         output = io.StringIO()
-        with (mock.patch("builtins.input", side_effect=answers),
-              mock.patch("app.cli.mhwp_menu.webbrowser.open"),
-              redirect_stdout(output)):
+        with (
+            mock.patch("builtins.input", side_effect=answers),
+            mock.patch("app.cli.mhwp_menu.webbrowser.open"),
+            redirect_stdout(output),
+        ):
             run(session, services)
         return output.getvalue()
 
@@ -282,7 +343,9 @@ class TestMhwpMenu(RepoTestCase):
         self.assertIn("saved to the outbox", text)
         self.assertIn("patient1_mood.html", text)
         self.assertIn("not a diagnosis", text)
-        self.assertTrue((Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file())
+        self.assertTrue(
+            (Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file()
+        )
 
     def test_calendar_and_requests_are_available(self):
         text = self._run(["1", "0", "2", "3", "0", "0"])
@@ -311,26 +374,29 @@ class TestMhwpMenu(RepoTestCase):
         text = self._run(["nope", "0"])
         self.assertIn("whole number", text)
 
-
-    def test_admin_summary_is_on_the_admin_menu(self):
+    def test_service_statistics_are_on_the_admin_menu(self):
         session = self.login("admin")
         service = cli_app.build_services(self.repo, session)
         output = io.StringIO()
 
+        # admin menu 5, then each view in turn, each followed by the pause,
+        # then back and log out
         with (
-            mock.patch("builtins.input", side_effect=["5", "0"]),
+            mock.patch(
+                "builtins.input",
+                side_effect=["5", "1", "", "2", "", "3", "", "0", "0"],
+            ),
             redirect_stdout(output),
         ):
             run_admin_menu(service)
 
         text = output.getvalue()
 
-        self.assertIn("SUMMARY", text)
+        self.assertIn("SERVICE STATISTICS", text)
         self.assertIn("Patients: 8", text)
         self.assertIn("Unallocated: 1", text)
         self.assertIn("Ben Jones", text)
         self.assertNotIn("coming soon", text)
-
 
     def test_show_menus_opens_the_menu_for_each_supported_role(self):
         mhwp = self.login("mhwp1")

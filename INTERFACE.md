@@ -281,7 +281,9 @@ import Pandas only when they run.
 | ------ | ------------ |
 | `patient_summary(patient_id)` | One summary dictionary |
 | `dashboard(mhwp_id)` | List of `patient_summary` dictionaries for patients allocated to this MHWP, highest `risk_score` first. Equal scores put the lower 7-day average first. No moods yet comes after a recorded average. The same average is ordered by name, then id. |
-| `admin_summary()` | Counts and this week's confirmed bookings |
+| `user_statistics()` | Patient, MHWP, unallocated and disabled counts |
+| `allocation_statistics()` | One row per MHWP with their caseload, busiest first |
+| `booking_statistics()` | One row per MHWP with their confirmed bookings and confirmation wait |
 | `alerts(mhwp_id)` | List of alert strings |
 | `email_alerts(mhwp_id)` | List of short notes for emails just sent or saved |
 | `patient_moods(patient_id)` | That patient's `MoodEntry` objects, oldest first |
@@ -302,12 +304,26 @@ cancellation, a future cancellation, and a past confirmed appointment are not
 counted. `risk_score` is `risk_score()` of the streak, trend, item 9 and
 missed count.
 
-`admin_summary` keys are `patients`, `mhwps`, `unallocated`, `disabled`,
-`week_start` and `per_mhwp`. `week_start` is the Monday; the week runs through
-Sunday. Each `per_mhwp` item is `name`, `patients` and `confirmed_this_week`.
-Only appointments with status `CONFIRMED` whose start falls in that week are
-counted. MHWPs are listed in username order. The administrator menu's Summary
-option prints this dictionary.
+`user_statistics` keys are `patients`, `mhwps`, `unallocated` and `disabled`.
+
+`allocation_statistics` items are `name`, `patients`, `disabled` and
+`overload_factor`, busiest caseload first. `overload_factor` is the MHWP's
+caseload divided by the mean, or `None` when no MHWP is active. The mean covers
+only MHWPs who are not disabled, so a disabled colleague neither lowers the bar
+nor is measured against it. Disabled MHWPs are still listed, so patients left
+behind an account can be reallocated, but are never flagged as overloaded.
+`CASELOAD_OVERLOAD_FACTOR` in `app/utils/constants.py` is the factor at which
+the menu flags a row.
+
+`booking_statistics` items are `name`, `confirmed_this_week`,
+`confirmed_all_time` and `confirmed_within_a_day`. Only appointments with status
+`CONFIRMED` are counted, and `confirmed_this_week` needs a start in the current
+Monday-to-Sunday week. `confirmed_within_a_day` is the share of those confirmed
+within 24 hours of being requested, or `None` when no appointment carries both
+timestamps: a record saved before the timestamps existed is left out of that
+share rather than counted as an instant confirmation.
+
+The administrator menu's *Service statistics* submenu prints these three.
 
 `alerts` includes a patient only when `low_streak` is at least
 `LOW_STREAK_DAYS`. Each string names the patient and the streak and says the

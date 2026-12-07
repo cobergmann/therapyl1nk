@@ -348,9 +348,10 @@ class TestMhwpMenu(RepoTestCase):
         )
 
     def test_calendar_and_requests_are_available(self):
-        text = self._run(["1", "0", "2", "3", "0", "0"])
+        text = self._run(["1", "0", "2", "0", "3", "0", "0"])
         self.assertIn("Week from", text)
-        self.assertIn("No pending appointment requests.", text)
+        self.assertIn("PENDING APPOINTMENT REQUESTS", text)
+        self.assertIn("REQUESTED", text)
         self.assertIn("Omar Haddad (patient2)", text)
 
     def test_patient_mood_trend_shows_the_same_summary(self):

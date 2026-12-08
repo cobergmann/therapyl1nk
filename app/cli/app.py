@@ -53,7 +53,6 @@ def run(repo: Repository) -> None:
 
 
 def login_screen(auth: AuthService) -> Session | None:
-    show_available_accounts(auth.repo)
 
     while True:
         username = input("Username [r = register, q = quit]: ").strip()
@@ -63,7 +62,6 @@ def login_screen(auth: AuthService) -> Session | None:
 
         if username.lower() == "r":
             register_screen(auth)
-            show_available_accounts(auth.repo)
             continue
 
         password = input("Password (press Enter if none): ")
@@ -145,7 +143,7 @@ def build_services(repo: Repository, session: Session) -> Services:
             service.resources = ResourceService(DEFAULT_CATALOG_PATH)
         except AppError:
             # A missing or damaged catalogue must not stop a patient logging in.
-            service.resources = None # the menu then shows "unavailable"
+            service.resources = None  # the menu then shows "unavailable"
 
     if session.user.role == "mhwp":
         service.mhwp = MHWPService(repo, session)
@@ -171,45 +169,6 @@ def show_menus(session: Session, repo: Repository) -> None:
     service = build_services(repo, session)
 
     user_menu(session, service)
-
-
-def show_available_accounts(repo: Repository) -> None:
-    """List usernames that can sign in, without names or patient allocations."""
-
-    try:
-        users = repo.get_all("users")
-    except AppError:
-        return
-
-    groups = (
-        ("admin", "Administrator"),
-        ("mhwp", "MHWP"),
-        ("patient", "Patient"),
-    )
-
-    lines = ["Available accounts:", ""]
-    found = False
-
-    for role, title in groups:
-        usernames = sorted(
-            user["username"]
-            for user in users
-            if user.get("role") == role and isinstance(user.get("username"), str)
-        )
-
-        if not usernames:
-            continue
-
-        found = True
-        lines.append(title)
-
-        for username in usernames:
-            lines.append("  " + username)
-
-        lines.append("")
-
-    if found:
-        print("\n".join(lines))
 
 
 ROLE_MENUS = {

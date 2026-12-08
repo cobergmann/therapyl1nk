@@ -57,6 +57,34 @@ class RecordsMenuTests(RepoTestCase):
         self.assertEqual(updated["conditions"], ["Anxiety", "Depression"])
         self.assertIn("Conditions: Anxiety, Depression", output.getvalue())
 
+    def test_menu_rejects_out_of_range_condition_without_clearing_list(self):
+        self.service.set_conditions(self.patient["id"], ["Anxiety"])
+        output = io.StringIO()
+        with (
+            mock.patch("builtins.input", side_effect=["1", "11", "2", "0"]),
+            redirect_stdout(output),
+        ):
+            _patient_record_menu(self.service, self.patient["id"])
+
+        updated = self.repo.get("users", self.patient["id"])
+        self.assertEqual(updated["conditions"], ["Anxiety", "Depression"])
+        self.assertIn("Please enter a number between 1 and 10", output.getvalue())
+
+    def test_menu_condition_prompt_allows_zero_to_go_back(self):
+        self.service.set_conditions(self.patient["id"], ["Anxiety"])
+        output = io.StringIO()
+        with (
+            mock.patch("builtins.input", side_effect=["1", "0", "0"]) as input_mock,
+            redirect_stdout(output),
+        ):
+            _patient_record_menu(self.service, self.patient["id"])
+
+        updated = self.repo.get("users", self.patient["id"])
+        self.assertEqual(updated["conditions"], ["Anxiety"])
+        condition_prompt = input_mock.call_args_list[1].args[0]
+        self.assertIn("or 0 to go back with no action", condition_prompt)
+        self.assertNotIn("Conditions saved.", output.getvalue())
+
     def test_disabled_user_is_shown_read_only_menu(self):
         self.session.user.is_disabled = True
         output = io.StringIO()

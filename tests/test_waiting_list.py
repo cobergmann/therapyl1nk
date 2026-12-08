@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.cli.app import build_services
-from app.cli.waiting_list_menu import run
+from app.cli.patient_menu import run
 from app.models.appointment import Appointment
 from app.services.admin import AdminService
 from app.services.booking import BookingService
@@ -30,9 +30,12 @@ class TestWaitingList(RepoTestCase):
     def test_join_and_leave_in_the_patient_menu(self):
         services = build_services(self.repo, self.login("patient1"))
         output = io.StringIO()
-        with patch("builtins.input", side_effect=["1", "1", "2", "0"]), redirect_stdout(output):
+        answers = ["8", "1", "1", "2", "0", "0"]
+        with patch("builtins.input", side_effect=answers), redirect_stdout(output):
             run(services)
 
+        self.assertIn("7 Appointments", output.getvalue())
+        self.assertIn("8 Waiting list", output.getvalue())
         self.assertIn("You joined your MHWP's waiting list.", output.getvalue())
         self.assertIn("You are already on the waiting list.", output.getvalue())
         self.assertIn("You left the waiting list.", output.getvalue())
@@ -69,17 +72,19 @@ class TestWaitingList(RepoTestCase):
             [alice.user.id, self.login("patient4").user.id],
         )
 
-    def test_cancelling_a_past_appointment_does_not_offer_its_slot(self):
+    def test_rejected_past_cancellation_leaves_waiting_list_unchanged(self):
         alice = self.booking("patient1")
         self.booking("patient2").join_waiting_list()
         appointment = Appointment(
-            alice.user.id, alice.user.mhwp_id, "2020-01-06T10:00:00", "2020-01-06T11:00:00"
+            alice.user.id, alice.user.mhwp_id, "2020-01-06T10:00", "2020-01-06T11:00"
         )
         appointment_id = self.repo.add("appointments", appointment.to_dict())
 
-        alice.cancel(appointment_id)
+        with self.assertRaisesRegex(InvalidState, "Cannot cancel a past appointment"):
+            alice.cancel(appointment_id)
 
-        self.assertEqual(len(self.repo.get_all("email_log")), 2)
+        self.assertEqual(self.repo.get("appointments", appointment_id)["status"], Appointment.REQUESTED)
+        self.assertEqual(self.repo.get_all("email_log"), [])
         self.assertEqual(len(self.repo.get_all("waiting_list")), 1)
 
     def test_rescheduling_offers_the_old_slot(self):
@@ -102,12 +107,14 @@ class TestWaitingList(RepoTestCase):
         self.booking("patient2").join_waiting_list()
         appointment = alice.request(alice.user.mhwp_id, self.start)
 
+        output = io.StringIO()
         with (patch.object(alice, "_notify"),
-              patch.object(self.email, "send", side_effect=DataFileError("Outbox failed."))):
-            with self.assertLogs("app.services.booking", level="WARNING") as warnings:
-                cancelled = alice.cancel(appointment.id)
+              patch.object(self.email, "send", side_effect=DataFileError("Outbox failed.")),
+              redirect_stdout(output)):
+            cancelled = alice.cancel(appointment.id)
 
-        self.assertIn("Outbox failed", warnings.output[0])
+        self.assertIn("[!] Could not offer the freed slot", output.getvalue())
+        self.assertIn("Outbox failed", output.getvalue())
         self.assertEqual(cancelled.status, Appointment.CANCELLED)
         self.assertEqual(
             self.repo.get("appointments", appointment.id)["status"], Appointment.CANCELLED

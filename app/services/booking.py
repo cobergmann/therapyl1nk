@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from datetime import datetime, date, time, timedelta
 from pathlib import Path
 from typing import Optional
 
+from app.cli.prompts import warn
 from app.models.appointment import Appointment
 from app.models.user import MHWP, Patient, user_from_dict
 from app.services.base import BaseService
@@ -19,12 +19,7 @@ from app.utils.errors import (
     InvalidState,
 )
 
-from app.services.email import EmailService
-from app.utils.errors import NotFound
 from app.utils.dates import datetime_to_str, datetime_from_str, human, now_str
-
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -60,7 +55,7 @@ class BookingService(BaseService):
             for y in range(9, 17):
                 slot_start = datetime.combine(slot_date, time(hour=y))
 
-                if slot_start < current_datetime:
+                if slot_start <= current_datetime:
                     status = "past"
                 else:
                     status = "free"
@@ -106,7 +101,7 @@ class BookingService(BaseService):
                 "You can only request appointments with your own MHWP."
             )
 
-        if start < datetime.now():
+        if start <= datetime.now():
             raise ValidationError("You can only request appointments in the future")
 
         if (
@@ -191,6 +186,9 @@ class BookingService(BaseService):
         if appointment_data["status"] == "CANCELLED":
             raise InvalidState("This appointment has already been cancelled.")
 
+        if datetime_from_str(appointment_data["start"]) <= datetime.now():
+            raise InvalidState("Cannot cancel a past appointment.")
+
         appointment_data["status"] = "CANCELLED"
         appointment_data["cancelled_at"] = now_str()
         appointment_data["cancelled_by"] = self.user.id
@@ -208,15 +206,14 @@ class BookingService(BaseService):
         try:
             self._offer_waiting_list_slot(appointment)
         except (AppError, ValueError) as error:
-            logger.warning("Could not offer the freed slot for appointment #%s. %s", appointment.id, error)
+            warn(f"Could not offer the freed slot for appointment #{appointment.id}. {error}")
 
     def _offer_waiting_list_slot(self, appointment: Appointment) -> None:
         """Email the first eligible patient about a newly available future slot."""
         entries = self.repo.find("waiting_list", mhwp_id=appointment.mhwp_id)
         if not entries:
             return
-        # Older appointment records may also include seconds.
-        start = datetime_from_str(appointment.start[:16])
+        start = datetime_from_str(appointment.start)
         if start <= datetime.now():
             return
         mhwp = self.repo.get("users", appointment.mhwp_id)
@@ -271,6 +268,9 @@ class BookingService(BaseService):
 
         if appointment_data["status"] != "REQUESTED":
             raise InvalidState("Only requested appointments can be confirmed.")
+
+        if datetime_from_str(appointment_data["start"]) <= datetime.now():
+            raise InvalidState("Cannot confirm a past appointment.")
 
         appointment_data["status"] = "CONFIRMED"
         appointment_data["confirmed_at"] = now_str()
@@ -330,6 +330,9 @@ class BookingService(BaseService):
 
         if appointment_data["status"] == "CANCELLED":
             raise InvalidState("Cannot reschedule a cancelled appointment.")
+
+        if datetime_from_str(appointment_data["start"]) <= datetime.now():
+            raise InvalidState("Cannot reschedule a past appointment.")
 
         if new_start <= datetime.now():
             raise ValidationError("You can only reschedule to a future time.")
@@ -404,7 +407,7 @@ class BookingService(BaseService):
             appointment_start = datetime_from_str(appointment_data["start"])
 
             if (
-                now <= appointment_start < end
+                now < appointment_start < end
                 and appointment_data["status"] != "CANCELLED"
             ):
                 result.append(Appointment.from_dict(appointment_data))

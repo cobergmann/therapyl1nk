@@ -1,12 +1,13 @@
-"""P5: the MHWP menu. Dashboard and charts are wired; the other options are not P5."""
-
 from __future__ import annotations
 
+"""P5: the MHWP menu. Dashboard and charts are wired; the other options are not P5."""
+
 import webbrowser
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from pathlib import Path
 
 from app.cli import prompts
+from app.cli.calendar_view import render_week
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.services.analytics import (
     LOW_STREAK_WEIGHT,
@@ -20,6 +21,7 @@ from app.cli import records_menu
 from app.services.auth import Session
 from app.utils import errors
 from app.utils.constants import DATETIME_FMT, MOOD_LEVELS
+from app.utils.dates import datetime_from_str, human
 
 
 def run(session: Session, s: Services) -> None:
@@ -51,14 +53,149 @@ def run(session: Session, s: Services) -> None:
             prompts.fail(str(error))
 
 
+
+
 def action_calendar(session: Session, s: Services) -> None:
-    """M-a. Week view of requested and confirmed appointments."""
-    prompts.info("coming soon")
+    """M-a. Show the MHWP's weekly calendar."""
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+
+    while True:
+        slots = s.booking.week_slots(session.user.id, week_start)
+
+        print(render_week(slots, week_start))
+        print("R = Requested | C = Confirmed | P = Past | - = Free")
+
+        try:
+            choice = prompts.ask_text(
+                "N = Next week, P = Previous week, Q = Back: "
+            ).strip().upper()
+        except prompts.Back:
+            return
+
+        if choice == "N":
+            week_start += timedelta(days=7)
+        elif choice == "P":
+            week_start -= timedelta(days=7)
+        elif choice == "Q":
+            return
+        else:
+            prompts.warn("Please choose N, P or Q.")
 
 
 def action_requests(session: Session, s: Services) -> None:
-    """M-b. Confirm or cancel a patient's request."""
-    prompts.info("coming soon")
+    """M-b. Manage upcoming appointments."""
+
+    while True:
+        print("\nMANAGE APPOINTMENTS")
+        print("1. Confirm pending appointment")
+        print("2. Cancel appointment")
+        print("0. Back")
+
+        choice = prompts.ask_int("Choose [0-2]: ", 0, 2)
+
+        if choice == 0:
+            return
+
+        try:
+            if choice == 1:
+                _manage_appointment(session, s, "confirm")
+
+            elif choice == 2:
+                _manage_appointment(session, s, "cancel")
+
+        except prompts.Back:
+            continue
+
+
+def _manage_appointment(
+    session: Session, s: Services, action: str
+) -> None:
+    """Select and manage an eligible future appointment."""
+
+    now = datetime.now()
+
+    if action == "confirm":
+        appointments = s.booking.pending_for_mhwp(
+            session.user.id
+        )
+        statuses = ("REQUESTED",)
+        title = "PENDING APPOINTMENT REQUESTS"
+
+    else:
+        appointments = s.booking.for_mhwp(
+            session.user.id
+        )
+        statuses = ("REQUESTED", "CONFIRMED")
+        title = "UPCOMING ACTIVE APPOINTMENTS"
+
+    appointments = [
+        a for a in appointments
+        if a.status in statuses
+        and datetime_from_str(a.start) > now
+    ]
+
+    appointments.sort(
+        key=lambda a: datetime_from_str(a.start)
+    )
+
+    if not appointments:
+        prompts.info("No eligible upcoming appointments.")
+        return
+
+    print(f"\n{title}")
+
+    _show_appointment_table(appointments)
+
+    choice = prompts.ask_int(
+        f"Select appointment [1-{len(appointments)}, "
+        "0 to go back]: ",
+        1,
+        len(appointments),
+    )
+
+    appointment = appointments[choice - 1]
+
+    if action == "confirm":
+        result = s.booking.confirm(appointment.id)
+
+        prompts.ok(
+            f"Appointment #{result.id} confirmed for "
+            f"{human(datetime_from_str(result.start))}."
+        )
+
+    elif action == "cancel":
+        if prompts.ask_yes_no(
+            "Cancel this appointment? [y/N]: "
+        ):
+            result = s.booking.cancel(appointment.id)
+
+            prompts.ok(
+                f"Appointment #{result.id} cancelled."
+            )
+
+
+def _show_appointment_table(appointments) -> None:
+    """Display appointments in a numbered table."""
+
+    rows = []
+
+    for i, appointment in enumerate(appointments, start=1):
+        start = datetime_from_str(appointment.start)
+
+        rows.append([
+            i,
+            appointment.patient_id,
+            start.strftime("%d/%m/%Y"),
+            start.strftime("%H:%M"),
+            appointment.status,
+        ])
+
+    prompts.show_table(
+        ["No.", "Patient ID", "Date", "Time", "Status"],
+        rows,
+    )
+
 
 
 def action_records(session: Session, s: Services) -> None:
@@ -117,7 +254,7 @@ def _show_alerts(session: Session, s: Services) -> None:
 def _print_menu() -> None:
     print("MHWP MENU")
     print(" 1  My calendar")
-    print(" 2  Confirm / cancel requests")
+    print(" 2  Manage appointments")
     print(" 3  Patient records")
     print(" 4  Dashboard")
     print(" 0  Log out")

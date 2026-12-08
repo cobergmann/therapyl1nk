@@ -1,5 +1,6 @@
 from datetime import datetime, date, time, timedelta
 from app.services.booking import BookingService, Slot
+from app.cli import prompts
 
 
 def show_week(booking: BookingService, mhwp_id: int, week_start: date):
@@ -7,20 +8,26 @@ def show_week(booking: BookingService, mhwp_id: int, week_start: date):
         slots = booking.week_slots(mhwp_id, week_start)
         calendar = render_week(slots, week_start)
         print(calendar)
+        print("R = Requested | C = Confirmed | P = Past | - = Free")
+        print()
+
 
         choice = pick_slot(slots, week_start)
-
+          
+        
         if choice == "N":
             week_start += timedelta(days=7)
 
         elif choice == "P":
             week_start -= timedelta(days=7)
 
-        elif choice == "0":
+        elif choice in ("Q", "0"):
             return None
 
         else:
             return choice
+          
+          
 
 def render_week(slots: list[Slot], week_start: date) -> str:
     """Render a week of slots as a table."""
@@ -45,7 +52,7 @@ def render_week(slots: list[Slot], week_start: date) -> str:
     for hour in range (9,17):
         x = (hour - 9)
         
-        calendar += f"{hour}:00  "
+        calendar += f"{hour:02d}:00  "
 
         for day in range (5):
             calendar += f"[ {symbols[x]} ]  "
@@ -56,16 +63,30 @@ def render_week(slots: list[Slot], week_start: date) -> str:
     return title + calendar
 
 
+
 def pick_slot(slots: list[Slot], week_start: date):
     while True:
-        user_date = input(
-            "Enter appointment date (DD.MM.YYYY), N = Next week, P = Previous week, 0 = Back: "
-        ).strip()
 
-        if user_date.upper() in ("N", "P", "0"):
+        try:
+            user_date = prompts.ask_text(
+                "Enter appointment date (DD.MM.YYYY), "
+                "N = Next week, P = Previous week, Q or 0 = Back: "
+            ).strip()
+        except prompts.Back:
+            return "Q"
+
+        if user_date.upper() in ("N", "P", "Q", "0"):
             return user_date.upper()
 
-        user_hour = input("Enter appointment hour (9-16): ")
+        try:
+            user_hour = prompts.ask_text(
+                "Enter appointment hour (9-16, Q or 0 to go back): "
+            ).strip()
+        except prompts.Back:
+            return "Q"
+
+        if user_hour.upper() in ("Q", "0"):
+            return "Q"
 
         try:
             user_datetime = datetime.strptime(

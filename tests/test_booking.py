@@ -341,3 +341,67 @@ class TestBooking(unittest.TestCase):
 
         self.assertEqual(saved["status"], "REQUESTED")
         self.assertEqual(saved["start"], datetime_to_str(original_start))
+
+    def test_cannot_cancel_past_appointment(self):
+        session = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, session)
+
+        appointment = booking.request(
+            session.user.mhwp_id, self.monday
+        )
+
+        future_now = self.monday + timedelta(hours=1)
+
+        with patch("app.services.booking.datetime") as mock_datetime:
+            mock_datetime.now.return_value = future_now
+
+            with self.assertRaises(InvalidState):
+                booking.cancel(appointment.id)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["status"], "REQUESTED")
+
+
+    def test_cannot_reschedule_past_appointment(self):
+        session = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, session)
+
+        appointment = booking.request(
+            session.user.mhwp_id, self.monday
+        )
+
+        future_now = self.monday + timedelta(hours=1)
+        new_start = self.monday + timedelta(days=1)
+
+        with patch("app.services.booking.datetime") as mock_datetime:
+            mock_datetime.now.return_value = future_now
+
+            with self.assertRaises(InvalidState):
+                booking.reschedule(appointment.id, new_start)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["status"], "REQUESTED")
+        self.assertEqual(saved["start"], appointment.start)
+
+
+    def test_cannot_confirm_past_appointment(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        patient_booking = BookingService(self.repo, patient)
+
+        appointment = patient_booking.request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        mhwp = AuthService(self.repo).login("mhwp1", "")
+        mhwp_booking = BookingService(self.repo, mhwp)
+
+        future_now = self.monday + timedelta(hours=1)
+
+        with patch("app.services.booking.datetime") as mock_datetime:
+            mock_datetime.now.return_value = future_now
+
+            with self.assertRaises(InvalidState):
+                mhwp_booking.confirm(appointment.id)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["status"], "REQUESTED")

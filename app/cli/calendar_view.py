@@ -8,6 +8,9 @@ def show_week(booking: BookingService, mhwp_id: int, week_start: date):
         slots = booking.week_slots(mhwp_id, week_start)
         calendar = render_week(slots, week_start)
         print(calendar)
+        print("R = Requested | C = Confirmed | P = Past | - = Free")
+        print()
+
 
         choice = pick_slot(slots, week_start)
           
@@ -67,20 +70,22 @@ def pick_slot(slots: list[Slot], week_start: date):
         try:
             user_date = prompts.ask_text(
                 "Enter appointment date (DD.MM.YYYY), "
-                "N = Next week, P = Previous week, Q = Back: "
+                "N = Next week, P = Previous week, Q or 0 = Back: "
             ).strip()
         except prompts.Back:
-            return "Q"      
+            return "Q"
 
         if user_date.upper() in ("N", "P", "Q", "0"):
             return user_date.upper()
-      
 
         try:
             user_hour = prompts.ask_text(
-                "Enter appointment hour (9-16, q to go back): "
+                "Enter appointment hour (9-16, Q or 0 to go back): "
             ).strip()
         except prompts.Back:
+            return "Q"
+
+        if user_hour.upper() in ("Q", "0"):
             return "Q"
 
         try:

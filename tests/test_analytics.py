@@ -348,8 +348,14 @@ class TestMhwpMenu(RepoTestCase):
         )
 
     def test_calendar_and_requests_are_available(self):
-        text = self._run(["1", "0", "2", "0", "3", "0", "0"])
+        text = self._run([
+            "1", "0",
+            "2", "1", "0", "0",
+            "3", "0",
+            "0",
+        ])
         self.assertIn("Week from", text)
+        self.assertIn("MANAGE APPOINTMENTS", text)
         self.assertIn("PENDING APPOINTMENT REQUESTS", text)
         self.assertIn("REQUESTED", text)
         self.assertIn("Omar Haddad (patient2)", text)

@@ -347,9 +347,17 @@ class TestMhwpMenu(RepoTestCase):
             (Path(self.repo.data_folder) / "exports" / "patient1_mood.html").is_file()
         )
 
-    def test_calendar_and_requests_remain_placeholders_records_are_available(self):
-        text = self._run(["1", "2", "3", "0", "0"])
-        self.assertEqual(text.count("coming soon"), 2)
+    def test_calendar_and_requests_are_available(self):
+        text = self._run([
+            "1", "0",
+            "2", "1", "0", "0",
+            "3", "0",
+            "0",
+        ])
+        self.assertIn("Week from", text)
+        self.assertIn("MANAGE APPOINTMENTS", text)
+        self.assertIn("PENDING APPOINTMENT REQUESTS", text)
+        self.assertIn("REQUESTED", text)
         self.assertIn("Omar Haddad (patient2)", text)
 
     def test_patient_mood_trend_shows_the_same_summary(self):

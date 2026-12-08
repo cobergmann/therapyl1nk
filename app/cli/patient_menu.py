@@ -28,6 +28,9 @@ from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"),
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
 from app.utils.errors import AlreadyExists, AppError
 
+from app.cli.calendar_view import show_week
+from datetime import date, datetime, timedelta
+
 
 
 if TYPE_CHECKING:
@@ -82,10 +85,19 @@ def run(s: Services) -> None:
             4: ("Questionnaires", questionnaire_menu_action),
             5: ("My safety plan", safety_plan_menu_action),
             6: ("Meditation resources", resources_menu_action),
+            7: ("Appointments", appointments_menu_action),
             0: ("Log out", None),
-        },
-        s,
-    )
+    },
+    s,
+)
+
+def safety_plan_menu_action(s: Services) -> None:
+    safety_menu.run(s)
+
+
+def resources_menu_action(s: Services) -> None:
+    """Compatibility name used by the patient menu."""
+    meditation_search_action(s)
 
 #helpers
 RECENT_MOOD_DAYS = 7    # "recent" moods for recommendations = the last week
@@ -364,3 +376,183 @@ def safety_plan_menu_action(s: Services) -> None:
 def resources_menu_action(s: Services) -> None:
     """Compatibility name used by the patient menu."""
     meditation_search_action(s)
+
+
+# ------------------------------------------------------------
+# 6. Appointments — BookingService
+
+
+def appointments_menu_action(s: Services) -> None:
+    _menu_loop(
+        "APPOINTMENTS",
+        {
+            1: ("Book an appointment", book_appointment_action),
+            2: ("View my appointments", list_appointments_action),
+            3: ("Reschedule an appointment", reschedule_action),
+            4: ("Cancel an appointment", cancel_appointment_action),
+            0: ("Back", None),
+        },
+        s,
+    )
+
+def _select_slot(s: Services):
+    mhwp_id = s.patient.user.mhwp_id
+
+    if mhwp_id is None:
+        info("You have not been allocated an MHWP.")
+        return None
+
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+
+    return show_week(s.booking, mhwp_id, monday)
+
+
+def _select_appointment(s: Services):
+    now = datetime.now()
+
+    appointments = [
+        a for a in s.booking.for_patient(s.patient.user.id)
+        if a.status in ("REQUESTED", "CONFIRMED")
+        and datetime_from_str(a.start) > now
+    ]
+
+    appointments.sort(key=lambda a: datetime_from_str(a.start))
+
+    if not appointments:
+        info("You have no upcoming active appointments.")
+        return None
+
+    for i, appointment in enumerate(appointments, 1):
+        start = datetime_from_str(appointment.start)
+
+        print(
+            f"{i}. {start.strftime('%d/%m/%Y')} "
+            f"at {start.strftime('%H:%M')} "
+            f"— {appointment.status}"
+        )
+
+    choice = ask_int(
+        f"Select appointment [1-{len(appointments)}, 0 to go back]: ",
+        1,
+        len(appointments),
+    )
+
+    return appointments[choice - 1]
+
+
+def book_appointment_action(s: Services) -> None:
+    if _refuse_if_disabled(s):
+        return
+
+    slot = _select_slot(s)
+    if slot is None:
+        return
+
+    appointment = s.booking.request(
+        s.patient.user.mhwp_id,
+        slot.start,
+    )
+
+    ok(
+        f"Appointment requested for "
+        f"{human(datetime_from_str(appointment.start))}."
+    )
+
+
+def list_appointments_action(s: Services) -> None:
+    appointments = s.booking.for_patient(s.patient.user.id)
+
+    if not appointments:
+        info("You have no appointments.")
+        return
+
+    now = datetime.now()
+    upcoming = []
+    history = []
+
+    for appointment in appointments:
+        start = datetime_from_str(appointment.start)
+
+        if start > now and appointment.status in (
+            "REQUESTED", "CONFIRMED"
+        ):
+            upcoming.append(appointment)
+        else:
+            history.append(appointment)
+
+    upcoming.sort(
+        key=lambda a: datetime_from_str(a.start)
+    )
+
+    history.sort(
+        key=lambda a: datetime_from_str(a.start),
+        reverse=True,
+    )
+
+    def appointment_rows(items):
+        rows = []
+
+        for appointment in items:
+            start = datetime_from_str(appointment.start)
+
+            rows.append([
+                appointment.id,
+                start.strftime("%d/%m/%Y"),
+                start.strftime("%H:%M"),
+                appointment.status,
+            ])
+
+        return rows
+
+    headers = ["ID", "Date", "Time", "Status"]
+
+    print("\nUPCOMING APPOINTMENTS")
+
+    if upcoming:
+        show_table(headers, appointment_rows(upcoming))
+    else:
+        info("You have no upcoming appointments.")
+
+    print("\nAPPOINTMENT HISTORY")
+
+    if history:
+        show_table(headers, appointment_rows(history))
+    else:
+        info("You have no appointment history.")
+
+def reschedule_action(s: Services) -> None:
+    if _refuse_if_disabled(s):
+        return
+
+    appointment = _select_appointment(s)
+    if appointment is None:
+        return
+
+    slot = _select_slot(s)
+    if slot is None:
+        return
+
+    updated = s.booking.reschedule(
+        appointment.id,
+        slot.start,
+    )
+    ok(
+        f"Appointment rescheduled to "
+        f"{human(datetime_from_str(updated.start))}."
+    )
+
+
+def cancel_appointment_action(s: Services) -> None:
+    if _refuse_if_disabled(s):
+        return
+
+    appointment = _select_appointment(s)
+    if appointment is None:
+        return
+
+    if not ask_yes_no("Cancel this appointment? [y/N]: "):
+        return
+
+    s.booking.cancel(appointment.id)
+    ok("Appointment cancelled.")

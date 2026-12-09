@@ -10,13 +10,11 @@ from app.utils import errors
 from typing import TYPE_CHECKING
 
 from app.cli.prompts import (
-    Back,
-    print_menu,
-    ask_int,
-    fail,
+    menu_loop,
     ask_choice,
     ok,
     ask_yes_no,
+    print_menu,
     warn,
     ask_name,
     ask_email,
@@ -24,7 +22,7 @@ from app.cli.prompts import (
     ask_conditions,
     ask_specialisation,
 )
-from app.utils.errors import AppError
+
 from app.utils.constants import MAX_LEN_SPECIALISATION
 from app.utils.dates import human
 
@@ -45,27 +43,7 @@ def run(s: Services) -> None:
         0: ("Log out", None),
     }
 
-    while True:
-        print_menu(
-            "ADMIN MENU",
-            {key: label for key, (label, handler) in action_menu.items()},
-        )
-        try:
-            choice = ask_int(
-                f"Choose [{min(action_menu)}-{max(action_menu)}]: ",
-                min(action_menu),
-                max(action_menu),
-            )
-        except Back:
-            return
-        if choice == 0:
-            return
-        try:
-            action_menu[choice][1](s)
-        except Back:
-            continue
-        except AppError as e:
-            fail(str(e))
+    menu_loop("ADMIN MENU", action_menu, s)
 
 
 def allocate_action(s: Services):

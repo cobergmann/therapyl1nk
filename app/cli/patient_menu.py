@@ -107,9 +107,9 @@ def _show_exercises_for_today(s: Services) -> None:
 
 
 def _mood_label(level: int) -> str:
-    """Displays mood level with colour name"""
-    name, colour = MOOD_LEVELS[level]  # MOOD_LEVELS values are (name, colour) tuples
-    return f"{name} ({colour})"
+    """Displays mood level"""
+    name = MOOD_LEVELS[level][0]  # MOOD_LEVELS values are (name, colour) tuples
+    return name
 
 
 def _refuse_if_disabled(s: Services) -> bool:
@@ -250,10 +250,10 @@ def mood_history_action(s: Services) -> None:
         return
     rows = []
     for mood in moods:  # people expect the newest at the top
-        name, colour = MOOD_LEVELS[mood.level]
-        rows.append([mood.date, mood.level, name, colour, mood.comment])
+        name = MOOD_LEVELS[mood.level][0]
+        rows.append([mood.date, mood.level, name, mood.comment])
     show_table(
-        ["Date", "Level", "Mood", "Colour", "Comment"], rows
+        ["Date", "Level", "Mood", "Comment"], rows
     )  # prompts.show_table aligns columns
     print(
         f"({len(moods)} {'entry' if len(moods) == 1 else 'entries'})"

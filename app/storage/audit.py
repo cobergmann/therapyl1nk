@@ -14,6 +14,7 @@ RECORD_NAMES = {
     "journals": "journal entry",
     "moods": "mood entry",
     "safety_plans": "safety plan",
+    "waiting_list": "waiting list entry",
 }
 
 FIELD_NAMES = {

@@ -23,6 +23,7 @@ from app.cli.prompts import (
 from app.services.analytics import format_trend_summary
 from app.cli import assessment_menu
 from app.cli import safety_menu
+from app.cli import waiting_list_menu
 
 from app.utils.constants import MOOD_LEVELS   # {6: ("Very good", "dark green"), etc}
 from app.utils.dates import datetime_from_str, human   # "2026-11-29T21:14" -> "Sun 29 Nov 2026 21:14"
@@ -86,6 +87,7 @@ def run(s: Services) -> None:
             5: ("My safety plan", safety_plan_menu_action),
             6: ("Meditation resources", resources_menu_action),
             7: ("Appointments", appointments_menu_action),
+            8: ("Waiting list", waiting_list_menu.run),
             0: ("Log out", None),
     },
     s,

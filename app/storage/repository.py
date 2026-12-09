@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 
 # The kinds of records we keep. Each one is a file: data/<name>.json
 COLLECTIONS = [
-    "users", "appointments", "moods", "journals", "assessments", "email_log", "safety_plans", AUDIT_LOG
+    "users", "appointments", "moods", "journals", "assessments", "email_log", "safety_plans",
+    "waiting_list", AUDIT_LOG
 ]
 
 
@@ -115,17 +116,18 @@ class Repository:
         return None
 
     def delete_user_and_records(self, user_id: int, *, actor: User | None = None) -> None:
-        """Delete a user and their records. For a patient: their appointments, moods, journals and assessments. For an MHWP: their appointments, and their patients get mhwp_id None."""
+        """Delete a user and their records, and unassign their patients if they are an MHWP."""
         user = self.get("users", user_id)
         if user is None:
             raise NotFound("That user no longer exists.")
         if user["role"] == "patient":
-            for collection in ["appointments", "moods", "journals", "assessments", "safety_plans"]:
+            for collection in ["appointments", "moods", "journals", "assessments", "safety_plans", "waiting_list"]:
                 kept = [r for r in self.get_all(collection) if r["patient_id"] != user_id]
                 self._save(collection, kept, actor=actor)
         elif user["role"] == "mhwp":
-            kept = [r for r in self.get_all("appointments") if r["mhwp_id"] != user_id]
-            self._save("appointments", kept, actor=actor)
+            for collection in ["appointments", "waiting_list"]:
+                kept = [r for r in self.get_all(collection) if r["mhwp_id"] != user_id]
+                self._save(collection, kept, actor=actor)
             for patient in self.find("users", role="patient", mhwp_id=user_id):
                 patient["mhwp_id"] = None
                 self.update("users", patient, actor=actor)

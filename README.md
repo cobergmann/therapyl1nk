@@ -143,6 +143,12 @@ Sign in as an administrator and select **Audit log** to view saved changes, most
 
 The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
 
+## Appointment waiting list
+
+Patients can choose **Waiting list** from the patient menu to join or leave the list for their assigned MHWP. When a cancellation or reschedule frees a future slot, the app offers it by email to the first eligible patient in the order they joined.
+
+The patient can request the time through the usual booking flow and can rejoin the waiting list after receiving an offer. When SMTP is unavailable, the offer is saved to `outbox/` for manual delivery.
+
 ## Reset demo data
 
 ```bash

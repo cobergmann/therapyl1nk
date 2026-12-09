@@ -1,9 +1,10 @@
 """P2: prompts to collect input from the user via the CLI."""
 
+from cProfile import label
 from datetime import date
 from typing import Any
 
-from app.utils.errors import ValidationError
+from app.utils.errors import AppError, ValidationError
 from app.utils.validators import (
     validate_name,
     validate_email,
@@ -169,6 +170,23 @@ def print_menu(title: str, options: dict[int, str]) -> None:
     for i, option in options.items():
         print(f"    {i} {option}")
 
+def menu_loop(title:str, actions: dict, *args) -> None:
+
+    low, high = min(actions), max(actions)
+    while True:
+        print_menu(title, {number: label for number, (label,_handler) in actions.items()})
+        try:
+            choice = ask_int(f"Choose [{low}-{high}]: ", low, high)
+        except Back:
+            return
+        if choice == 0:
+            return
+        try:
+            actions[choice][1](*args)
+        except Back:
+            continue
+        except AppError as error:
+            fail(str(error))
 
 def ok(msg: str) -> None:
     print(f"[ok] {msg}")

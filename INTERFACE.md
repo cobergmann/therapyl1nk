@@ -247,6 +247,7 @@ replacement for professional care. The menu offers:
 | Questionnaires | Lets the patient complete PHQ-9 or GAD-7, see the total and score band, or review their assessment history. |
 | Safety plan | Lets a patient view and update their personal safety-plan steps. |
 | Meditation resources | Lets a patient search the resource catalogue, review matches in a compact table (titles over 100 characters are shortened), and open a selected HTTP(S) resource in the browser. |
+| Appointments | Lets a patient request an appointment using their assigned MHWP's weekly availability, view upcoming appointments and history, reschedule an upcoming appointment, or cancel one after confirmation. |
 
 `0` returns from the current menu or action; from the patient menu this logs
 the patient out and returns to the login prompt. `Back` from an action returns
@@ -550,11 +551,16 @@ that saves it converts it with the helpers below.
 header, renders `None` as a blank cell, and prints a message instead of an
 empty table when there are no rows. `print_menu(title, options)` prints the
 title and then each key of `options` as the number shown to the user, so the
-menu chooses its own numbering. `ok`, `info`, `warn` and `fail` print a message
+menu chooses its own numbering. `menu_loop(title, actions, *args)` receives a
+mapping from menu numbers to `(label, handler)` pairs, displays the menu and
+calls the selected handler with `*args`. Selecting `0` leaves the menu;
+`Back` from a handler redisplays it, and an `AppError` is shown with `fail()`
+before the menu continues. `ok`, `info`, `warn` and `fail` print a message
 behind `[ok]`, `[i]`, `[!]` and `[x]`.
 
-Menus raise and catch `Back` to abandon the current action and show the menu
-again; `app/cli/admin_menu.py` shows the shape.
+Prompt helpers and handlers raise `Back` to abandon the current action;
+`menu_loop` catches it and shows the menu again. `app/cli/admin_menu.py` shows
+the menu-loop pattern.
 
 ## Dates
 

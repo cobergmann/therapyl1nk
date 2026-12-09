@@ -13,6 +13,7 @@ from app.cli.prompts import (
     ask_yes_no,
     fail,
     info,
+    menu_loop,
     ok,
     pause,
     print_menu,
@@ -37,36 +38,6 @@ from datetime import date, datetime, timedelta
 if TYPE_CHECKING:
     from app.cli.app import Services
 
-#MENU LOOP
-def _menu_loop(title: str, action_menu: dict, s: Services) -> None:
-    """Shows a numbered menu until the user picks 0.
-
-    action_menu maps number to (label,handler). Handler is a func that takes the Services bundle.
-    0 has no handler, means "go back"/"quit" (log out on main menu)
-    """
-    while True:
-        print_menu(title, {key: label for key, (label, _handler) in action_menu.items()})
-        try:
-            choice = ask_int(
-                f"Choose [{min(action_menu)}-{max(action_menu)}]: ",
-                min(action_menu),
-                max(action_menu),
-            )
-        except Back:
-            return                      # 0 goes back one level
-        if choice == 0:
-            return
-
-        try:
-            action_menu[choice][1](s)   # call the handler for this number
-        except Back:
-            continue                    # user typed 0 inside the action: show the menu again
-        except AppError as error:
-            # Every business error (validation, permission, not found, damaged file...)
-            # subclasses AppError (utils/errors.py), so ONE except covers them all.
-            # The service wrote the message for the user; we just show it.
-            fail(str(error))
-
 def run(s: Services) -> None:
     """Entry point. cli/app.py calls this through ROLE_MENUS["patient"](services)."""
     # s.patient is the PatientService that app.build_services made for this login.
@@ -77,7 +48,7 @@ def run(s: Services) -> None:
 
     _show_exercises_for_today(s)
     
-    _menu_loop(
+    menu_loop(
         "PATIENT MENU",
         {
             1: ("My profile", profile_action),
@@ -184,7 +155,7 @@ def profile_action(s: Services) -> None:
 # 2. Mood  (P-b)  ->  PatientService.log_mood(), mood_today(), list_moods()
 
 def mood_menu_action(s: Services) -> None:
-    _menu_loop(
+    menu_loop(
         "MOOD",
         {
             1: ("Log today's mood", log_mood_action),
@@ -259,7 +230,7 @@ def mood_history_action(s: Services) -> None:
 # 3. Journal  (P-c)  ->  PatientService.add_journal(), list_journals()
 
 def journal_menu_action(s: Services) -> None:
-    _menu_loop(
+    menu_loop(
         "JOURNAL",
         {
             1: ("Write a new entry", write_journal_action),
@@ -385,7 +356,7 @@ def resources_menu_action(s: Services) -> None:
 
 
 def appointments_menu_action(s: Services) -> None:
-    _menu_loop(
+    menu_loop(
         "APPOINTMENTS",
         {
             1: ("Book an appointment", book_appointment_action),

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from app.cli.patient_menu import _menu_loop  # TODO promote to prompts.py
-from app.cli.prompts import info, pause
+from app.cli.prompts import info, menu_loop, pause
 from app.utils.constants import CASELOAD_OVERLOAD_FACTOR
 from app.utils.dates import today_str
 
@@ -32,7 +31,7 @@ def run(s: Services) -> None:
         0: ("Back", None),
     }
 
-    _menu_loop("SERVICE STATISTICS", statistics_menu, s)
+    menu_loop("SERVICE STATISTICS", statistics_menu, s)
 
 
 def user_statistics_action(s: Services) -> None:

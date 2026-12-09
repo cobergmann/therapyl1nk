@@ -4,16 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from app.cli.prompts import ok
+from app.cli.prompts import menu_loop, ok
 
 if TYPE_CHECKING:
     from app.cli.app import Services
 
 
 def run(s: Services) -> None:
-    from app.cli.patient_menu import _menu_loop
-
-    _menu_loop(
+    menu_loop(
         "WAITING LIST",
         {
             1: ("Join the waiting list", join_action),

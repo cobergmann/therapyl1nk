@@ -11,7 +11,7 @@ class TestPatientBookingMenu(unittest.TestCase):
     def test_appointment_menu_handlers_are_available(self):
         services = Mock()
 
-        with patch.object(patient_menu, "_menu_loop") as menu_loop:
+        with patch.object(patient_menu, "menu_loop") as menu_loop:
             patient_menu.appointments_menu_action(services)
 
         menu_loop.assert_called_once()

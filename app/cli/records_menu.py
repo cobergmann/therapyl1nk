@@ -49,7 +49,7 @@ def _patient_record_menu(service: MHWPService, patient_id: int) -> None:
         actions[1] = ("Add conditions", _add_conditions)
         actions[2] = ("Add note", _add_note)
 
-    menu_loop("PATIENT RECORD", dict(sorted(actions.items())), service, patient_id, before=redraw)
+    menu_loop("PATIENT RECORD", actions, service, patient_id, before=redraw)
 
 
 def _add_conditions(service: MHWPService, patient_id: int) -> None:

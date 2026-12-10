@@ -60,7 +60,10 @@ class TestMoodStatistics(unittest.TestCase):
 
     def test_longest_low_streak_keeps_the_earlier_run(self):
         levels = [2, 2, 2, 2, 5, 2, 2]
-        moods = [MoodEntry(1, f"2026-11-{9 + index:02d}", level) for index, level in enumerate(levels)]
+        moods = [
+            MoodEntry(1, f"2026-11-{9 + index:02d}", level)
+            for index, level in enumerate(levels)
+        ]
         frame = mood_frame(moods)
         self.assertEqual(low_streak(frame), 2)
         self.assertEqual(longest_low_streak(frame), 4)
@@ -147,10 +150,7 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertEqual(users["unallocated"], 1)
         self.assertEqual(users["disabled"], 0)
         self.assertEqual(
-            [
-                (row["name"], row["patients"])
-                for row in service.allocation_statistics()
-            ],
+            [(row["name"], row["patients"]) for row in service.allocation_statistics()],
             [("Ben Jones", 3), ("Priya Shah", 2), ("Tom O'Neill", 2)],
         )
         self.assertEqual(
@@ -166,6 +166,7 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         mhwp = self.repo.get_user_by_username("mhwp1")
         alice = self.repo.get_user_by_username("patient1")
         monday = date.today() - timedelta(days=date.today().weekday())
+
         # Counted against what the seed already gave Ben, so editing the seed
         # tables does not break this test.
         def ben():
@@ -208,16 +209,23 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.repo._save("appointments", [], audit=False)
         self._add_phq9(carl["id"], [0] * 8 + [1], "2026-01-01T10:00")
         self._add_phq9(carl["id"], [0] * 8 + [2], "2026-06-01T10:00")
-        self.repo.add("assessments", {
-            "patient_id": carl["id"],
-            "kind": "GAD7",
-            "answers": [3] * 7,
-            "total": 21,
-            "band": "severe",
-            "taken_at": "2026-07-01T10:00",
-        })
-        self._add_appointment(omar["id"], mhwp["id"], yesterday, "CANCELLED", omar["id"])
-        self._add_appointment(omar["id"], mhwp["id"], yesterday, "CANCELLED", mhwp["id"])
+        self.repo.add(
+            "assessments",
+            {
+                "patient_id": carl["id"],
+                "kind": "GAD7",
+                "answers": [3] * 7,
+                "total": 21,
+                "band": "severe",
+                "taken_at": "2026-07-01T10:00",
+            },
+        )
+        self._add_appointment(
+            omar["id"], mhwp["id"], yesterday, "CANCELLED", omar["id"]
+        )
+        self._add_appointment(
+            omar["id"], mhwp["id"], yesterday, "CANCELLED", mhwp["id"]
+        )
         self._add_appointment(omar["id"], mhwp["id"], tomorrow, "CANCELLED", omar["id"])
         self._add_appointment(omar["id"], mhwp["id"], yesterday, "CONFIRMED")
         rows = service.dashboard(session.user.id)
@@ -233,14 +241,17 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         )
 
     def _add_phq9(self, patient_id, answers, taken_at):
-        self.repo.add("assessments", {
-            "patient_id": patient_id,
-            "kind": "PHQ9",
-            "answers": answers,
-            "total": sum(answers),
-            "band": "minimal",
-            "taken_at": taken_at,
-        })
+        self.repo.add(
+            "assessments",
+            {
+                "patient_id": patient_id,
+                "kind": "PHQ9",
+                "answers": answers,
+                "total": sum(answers),
+                "band": "minimal",
+                "taken_at": taken_at,
+            },
+        )
 
     def test_seeded_appointments_carry_the_right_timestamps(self):
         appointments = self.repo.get_all("appointments")
@@ -324,12 +335,17 @@ class TestMhwpMenu(RepoTestCase):
         return output.getvalue()
 
     def test_dashboard_option_shows_patients_and_a_chart(self):
-        text = self._run(["4", "1", "0"])
+        # "" answers the pause() after the chart is saved
+        text = self._run(["4", "1", "", "0"])
         self.assertIn("DASHBOARD  (3 patients)", text)
         self.assertIn("Ranked order:", text)
         self.assertIn("1. Alice Smith - risk 10", text)
-        self.assertLess(text.index("1. Alice Smith - risk 10"), text.index("2. Omar Haddad - risk "))
-        self.assertLess(text.index("2. Omar Haddad - risk "), text.index("3. Carl Wu - risk "))
+        self.assertLess(
+            text.index("1. Alice Smith - risk 10"), text.index("2. Omar Haddad - risk ")
+        )
+        self.assertLess(
+            text.index("2. Omar Haddad - risk "), text.index("3. Carl Wu - risk ")
+        )
         self.assertIn("mood streak 3 x 2 = 6", text)
         self.assertIn("mood trend down = 4", text)
         self.assertIn("6 + 4 + 0 + 0 = 10", text)
@@ -348,12 +364,19 @@ class TestMhwpMenu(RepoTestCase):
         )
 
     def test_calendar_and_requests_are_available(self):
-        text = self._run([
-            "1", "0",
-            "2", "1", "0", "0",
-            "3", "0",
-            "0",
-        ])
+        text = self._run(
+            [
+                "1",
+                "0",
+                "2",
+                "1",
+                "0",
+                "0",
+                "3",
+                "0",
+                "0",
+            ]
+        )
         self.assertIn("Week from", text)
         self.assertIn("MANAGE APPOINTMENTS", text)
         self.assertIn("PENDING APPOINTMENT REQUESTS", text)

@@ -209,7 +209,7 @@ def action_dashboard(session: Session, s: Services) -> None:
         return
     try:
         choice = _ask_in_range(
-            f"View chart for which patient? [1-{len(rows)}, 0 to go back]",
+            f"View chart for which patient? [1-{len(rows)}, 0 to go back]: ",
             1,
             len(rows),
         )
@@ -228,6 +228,7 @@ def action_dashboard(session: Session, s: Services) -> None:
     except OSError:
         prompts.info("The chart file is saved. The browser could not be opened.")
     prompts.ok(f"Chart saved to {_display_path(path)} - opening in your browser.")
+    prompts.pause()
 
 
 def _show_alerts(session: Session, s: Services) -> None:

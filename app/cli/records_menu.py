@@ -19,6 +19,7 @@ from app.utils.errors import AppError
 
 def run(service: MHWPService) -> None:
     """List assigned patients and open their records."""
+    print("PATIENT RECORDS")
     while True:
         patients = service.my_patients()
         if not patients:
@@ -28,10 +29,7 @@ def run(service: MHWPService) -> None:
         try:
             selected = ask_choice(
                 "Select a patient [0 to go back]: ",
-                [
-                    f"{patient.full_name()} ({patient.username})"
-                    for patient in patients
-                ],
+                [f"{patient.full_name()} ({patient.username})" for patient in patients],
             )
         except Back:
             return
@@ -104,8 +102,10 @@ def _show_record(record: dict) -> None:
     print("\nRecent moods")
     show_table(
         ["Date", "Level", "Comment"],
-        [[mood.get("date", ""), mood.get("level", ""), mood.get("comment", "")]
-         for mood in moods],
+        [
+            [mood.get("date", ""), mood.get("level", ""), mood.get("comment", "")]
+            for mood in moods
+        ],
     )
 
     assessments = record["assessments"]

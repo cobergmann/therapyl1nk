@@ -72,7 +72,7 @@ def _take(service: AssessmentService, kind: str) -> None:
     for number, question in enumerate(questionnaire["questions"], start=1):
         print(f"\n{number}. {question}")
         for option_number, option in enumerate(questionnaire["options"], start=1):
-            print(f"  {option_number}. {option}")
+            print(f"  {option_number} {option}")
         answers.append(ask_int("Response [1-4, 0 to cancel]: ", 1, 4) - 1)
 
     assessment = service.take(kind, answers)
@@ -106,7 +106,14 @@ def show_reliable_changes(results: list[ReliableChangeResult]) -> None:
     questionnaires = load_questionnaires()
     print("\nReliable change (earliest to latest recorded score)")
     show_table(
-        ["Questionnaire", "First score", "Latest score", "Change", "Threshold", "Result"],
+        [
+            "Questionnaire",
+            "First score",
+            "Latest score",
+            "Change",
+            "Threshold",
+            "Result",
+        ],
         [
             [
                 questionnaires[result["kind"]]["title"],

@@ -12,6 +12,7 @@ from app.cli.prompts import (
     ask_multiline,
     ok,
     ask_choice,
+    menu_loop,
 )
 from app.utils.constants import SAFETY_PLAN_STEPS
 
@@ -43,7 +44,7 @@ def _view_plan(s: Services) -> None:
         key = step[0]
         title = step[1]
         items = plan.steps.get(key, [])
-        print(f"\n{title}:")
+        print(f"\n{title}")
         if not items:
             print("  (no items)")
         else:

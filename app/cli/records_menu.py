@@ -94,7 +94,7 @@ def _show_record(record: dict) -> None:
     if notes:
         for note in notes:
             print(f"{note.get('date', '')} - {note.get('author', '')}")
-            print(f"  {note.get('text', '')}")
+            print(f"{note.get('text', '')}")
     else:
         print("No notes recorded.")
 

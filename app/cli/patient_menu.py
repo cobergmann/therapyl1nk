@@ -394,7 +394,7 @@ def meditation_search_action(s: Services) -> None:
             print(resource.description)
         print(f"Link: {resource.url}")  # shown so it can be copied if no browser opens
 
-        if not ask_yes_no("Open it in your browser now? [y/N]: ", default=False):
+        if not ask_yes_no("Open it in your browser now? [Y/n]: ", default=True):
             continue
         try:
             s.resources.open(resource)

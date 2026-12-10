@@ -3,6 +3,7 @@ from __future__ import annotations
 """P5: the MHWP menu. Dashboard and charts are wired; the other options are not P5."""
 
 import webbrowser
+from typing import TYPE_CHECKING
 from datetime import datetime, date, timedelta
 from pathlib import Path
 
@@ -19,39 +20,31 @@ from app.services.analytics import (
 )
 from app.cli import records_menu
 from app.services.auth import Session
-from app.utils import errors
 from app.utils.constants import DATETIME_FMT, MOOD_LEVELS
 from app.utils.dates import datetime_from_str, human
-
+if TYPE_CHECKING:
+    from app.cli.app import Services
 
 def run(session: Session, s: Services) -> None:
     """Show the MHWP menu until the user logs out.
 
     A low-mood alert is printed first, once alerts() has something to say.
-    Choosing 0, or q, logs out.
+    Choosing 0 logs out.
     """
     _show_alerts(session, s)
-    actions = {
-        1: action_calendar,
-        2: action_requests,
-        3: action_records,
-        4: action_dashboard,
-    }
-    while True:
-        _print_menu()
-        try:
-            choice = _ask_in_range("Choose [0-4]: ", 0, 4)
-        except prompts.Back:
-            return
-        if choice == 0:
-            return
-        try:
-            actions[choice](session, s)
-        except prompts.Back:
-            continue
-        except errors.AppError as error:
-            prompts.fail(str(error))
 
+    prompts.menu_loop(
+        "MHWP MENU",
+        {
+            1: ("My calendar", action_calendar),
+            2: ("Manage appointments", action_requests),
+            3: ("Patient records", action_records),
+            4: ("Dashboard", action_dashboard),
+            0: ("Log out", None),
+        },
+        session,
+        s,
+    )
 
 def action_calendar(session: Session, s: Services) -> None:
     """M-a. Show the MHWP's weekly calendar."""
@@ -85,27 +78,14 @@ def action_calendar(session: Session, s: Services) -> None:
 
 def action_requests(session: Session, s: Services) -> None:
     """M-b. Manage upcoming appointments."""
-
-    while True:
-        print("\nMANAGE APPOINTMENTS")
-        print("1. Confirm pending appointment")
-        print("2. Cancel appointment")
-        print("0. Back")
-
-        choice = prompts.ask_int("Choose [0-2]: ", 0, 2)
-
-        if choice == 0:
-            return
-
-        try:
-            if choice == 1:
-                _manage_appointment(session, s, "confirm")
-
-            elif choice == 2:
-                _manage_appointment(session, s, "cancel")
-
-        except prompts.Back:
-            continue
+    prompts.menu_loop(
+        "MANAGE APPOINTMENTS",
+        {
+            1: ("Confirm pending appointment", lambda: _manage_appointment(session, s, "confirm")),
+            2: ("Cancel appointment", lambda: _manage_appointment(session, s, "cancel")),
+            0: ("Back", None),
+        },
+    )
 
 
 def _manage_appointment(session: Session, s: Services, action: str) -> None:
@@ -240,16 +220,6 @@ def _show_alerts(session: Session, s: Services) -> None:
         prompts.warn(message)
     for note in analytics.email_alerts(session.user.id):
         prompts.info(note)
-
-
-def _print_menu() -> None:
-    print("MHWP MENU")
-    print(" 1  My calendar")
-    print(" 2  Manage appointments")
-    print(" 3  Patient records")
-    print(" 4  Dashboard")
-    print(" 0  Log out")
-
 
 def _print_dashboard(rows: list[dict]) -> None:
     """Print patients highest risk score first, with the points that set that order."""

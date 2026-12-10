@@ -10,10 +10,10 @@ from app.utils.errors import ValidationError
 
 
 class TestMenuLoop(unittest.TestCase):
-    def run_menu(self, actions, inputs, *args):
+    def run_menu(self, actions, inputs, *args, **kwargs):
         printed = io.StringIO()
         with mock.patch("builtins.input", side_effect=inputs), redirect_stdout(printed):
-            menu_loop("TEST MENU", actions, *args)
+            menu_loop("TEST MENU", actions, *args, **kwargs)
         return printed.getvalue()
 
     def test_zero_returns_without_calling_a_handler(self):
@@ -56,6 +56,16 @@ class TestMenuLoop(unittest.TestCase):
         self.run_menu({2: ("Two", handler), 3: ("Three", None), 0: ("Back", None)}, ["2", "0"])
         handler.assert_called_once_with()
 
+    def test_before_runs_each_time_the_menu_is_drawn(self):
+        before = mock.Mock()
+        self.run_menu({1: ("One", mock.Mock()), 0: ("Back", None)}, ["1", "0"], before=before)
+        self.assertEqual(before.call_count, 2)
+
+    def test_app_error_in_before_is_shown_and_closes_the_menu(self):
+        before = mock.Mock(side_effect=ValidationError("Cannot load."))
+        printed = self.run_menu({1: ("One", mock.Mock()), 0: ("Back", None)}, [], before=before)
+        self.assertIn("[x] Cannot load.", printed)
+        self.assertNotIn("TEST MENU", printed)
 
 if __name__ == "__main__":
     unittest.main()

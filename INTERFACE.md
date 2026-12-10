@@ -142,7 +142,10 @@ Sensitive authentication information, including password hashes and salts, is ex
 It lists the MHWP's assigned patients, lets the practitioner select a record,
 and displays patient details, conditions, notes, recent moods and questionnaire
 history. Active practitioners can set conditions or add a note. Disabled
-practitioners see the same record information in a read-only menu.
+practitioners see the same record information in a read-only menu. The record
+is reloaded and displayed before each menu prompt, so updates appear
+immediately. An `AppError` while loading the record is displayed and closes
+this menu.
 
 The menu uses the `MHWPService` instance in `Services.mhwp`; the application
 builds this service for MHWP sessions. Unit tests cover patient access,
@@ -248,6 +251,7 @@ replacement for professional care. The menu offers:
 | Safety plan | Lets a patient view and update their personal safety-plan steps. |
 | Meditation resources | Lets a patient search the resource catalogue, review matches in a compact table (titles over 100 characters are shortened), and open a selected HTTP(S) resource in the browser. |
 | Appointments | Lets a patient request an appointment using their assigned MHWP's weekly availability, view upcoming appointments and history, reschedule an upcoming appointment, or cancel one after confirmation. |
+| Waiting list | Lets a patient join or leave the waiting list for their assigned MHWP. |
 
 `0` returns from the current menu or action; from the patient menu this logs
 the patient out and returns to the login prompt. `Back` from an action returns
@@ -551,16 +555,20 @@ that saves it converts it with the helpers below.
 header, renders `None` as a blank cell, and prints a message instead of an
 empty table when there are no rows. `print_menu(title, options)` prints the
 title and then each key of `options` as the number shown to the user, so the
-menu chooses its own numbering. `menu_loop(title, actions, *args)` receives a
-mapping from menu numbers to `(label, handler)` pairs, displays the menu and
-calls the selected handler with `*args`. Selecting `0` leaves the menu;
-`Back` from a handler redisplays it, and an `AppError` is shown with `fail()`
-before the menu continues. `ok`, `info`, `warn` and `fail` print a message
+menu chooses its own numbering. Numbered action menus use
+`menu_loop(title, actions, *args, before=None)`. `actions` maps menu numbers
+to `(label, handler)` pairs; the selected handler is called with `*args`.
+Selecting `0` leaves the menu, while `Back` from a handler redisplays it.
+An `AppError` from a handler is shown with `fail()` and the menu continues.
+The optional `before` callback runs before each menu display; an `AppError`
+from it is shown and closes the menu. The records menu uses this callback to
+reload and display the selected patient's record before every choice. `ok`,
+`info`, `warn` and `fail` print a message
 behind `[ok]`, `[i]`, `[!]` and `[x]`.
 
 Prompt helpers and handlers raise `Back` to abandon the current action;
-`menu_loop` catches it and shows the menu again. `app/cli/admin_menu.py` shows
-the menu-loop pattern.
+`menu_loop` catches it and shows the menu again. Numbered action menus across
+the CLI use this shared helper; `app/cli/admin_menu.py` shows the pattern.
 
 ## Dates
 

@@ -168,10 +168,16 @@ def print_menu(title: str, options: dict[int, str]) -> None:
     for i, option in options.items():
         print(f"    {i} {option}")
 
-def menu_loop(title:str, actions: dict, *args) -> None:
-
+def menu_loop(title: str, actions: dict, *args, before=None) -> None:
+    """Show a numbered menu repeatedly until user picks 0/presses Back."""
     low, high = min(actions), max(actions)
     while True:
+        if before is not None:
+            try:
+                before()
+            except AppError as error:
+                fail(str(error))
+                return
         print_menu(title, {number: label for number, (label,_handler) in actions.items()})
         try:
             choice = ask_int(f"Choose [{low}-{high}]: ", low, high)

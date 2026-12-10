@@ -14,7 +14,6 @@ from app.cli.prompts import (
     ask_choice,
 )
 from app.utils.constants import SAFETY_PLAN_STEPS
-from app.utils.errors import AppError
 
 if TYPE_CHECKING:
     from app.cli.app import Services
@@ -22,34 +21,16 @@ if TYPE_CHECKING:
 
 def run(s: Services) -> None:
     """Show safety plan until user chooses to go back."""
-    while True:
-        print_menu(
-            "My Safety Plan",
-            {
-                1: "View Safety Plan",
-                2: "Edit Safety Plan",
-                3: "Remove an item",
-                0: "Back",
-            },
-        )
-        try:
-            choice = ask_int("Choose [0-3]: ", 0, 3)
-        except Back:
-            return
-        if choice == 0:
-            return
-
-        try:
-            if choice == 1:
-                _view_plan(s)
-            elif choice == 2:
-                _edit_plan(s)
-            elif choice == 3:
-                _remove_item(s)
-        except Back:
-            continue
-        except AppError as error:
-            fail(str(error))
+    menu_loop(
+        "SAFETY PLAN",
+        {
+            1: ("View your safety plan", _view_plan),
+            2: ("Edit your safety plan", _edit_plan),
+            3: ("Remove an item from your safety plan", _remove_item),
+            0: ("Back", None),
+        },
+        s,
+    )
 
 
 def _view_plan(s: Services) -> None:

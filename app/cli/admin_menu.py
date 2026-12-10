@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from app.cli import prompts
-from app.services.auth import Session
 from app.utils import errors
 from typing import TYPE_CHECKING
 

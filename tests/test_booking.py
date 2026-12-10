@@ -16,7 +16,7 @@ from app.utils.errors import (
     InvalidState,
     NotFound,
 )
-from app.utils.dates import datetime_to_str, datetime_from_str
+from app.utils.dates import datetime_to_str
 
 
 class TestBooking(unittest.TestCase):

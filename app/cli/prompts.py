@@ -10,7 +10,6 @@ from app.utils.validators import (
     validate_text,
     validate_int,
     validate_date,
-    validate_conditions,
 )
 from app.utils.constants import CONDITIONS, MAX_LEN_SPECIALISATION
 

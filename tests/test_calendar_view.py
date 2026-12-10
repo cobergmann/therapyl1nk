@@ -73,7 +73,7 @@ class TestCalendarView(unittest.TestCase):
         with patch("builtins.input", side_effect=[
             self.week.strftime("%d.%m.%Y"), "10"
         ]):
-            selected = pick_slot(self.get_slots(), self.week)
+            selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start, start)
         self.assertEqual(selected.status, "free")
@@ -87,7 +87,7 @@ class TestCalendarView(unittest.TestCase):
             valid_date, "10"
         ]):
             with redirect_stdout(io.StringIO()):
-                selected = pick_slot(self.get_slots(), self.week)
+                selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start.hour, 10)
 
@@ -103,7 +103,7 @@ class TestCalendarView(unittest.TestCase):
             valid_date, "10"
         ]):
             with redirect_stdout(io.StringIO()):
-                selected = pick_slot(self.get_slots(), self.week)
+                selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start.date(), self.week)
 
@@ -137,7 +137,7 @@ class TestCalendarView(unittest.TestCase):
             valid_date, "10"
         ]):
             with redirect_stdout(io.StringIO()):
-                selected = pick_slot(self.get_slots(), self.week)
+                selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start.hour, 10)
 

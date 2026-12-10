@@ -9,6 +9,7 @@ from app.cli.prompts import (
     menu_loop,
     ok,
     show_table,
+    pause,
 )
 from app.cli.assessment_menu import show_reliable_changes
 from app.services.mhwp import MHWPService
@@ -16,6 +17,7 @@ from app.services.mhwp import MHWPService
 
 def run(service: MHWPService) -> None:
     """List assigned patients and open their records."""
+    print("PATIENT RECORDS")
     while True:
         patients = service.my_patients()
         if not patients:
@@ -25,10 +27,7 @@ def run(service: MHWPService) -> None:
         try:
             selected = ask_choice(
                 "Select a patient [0 to go back]: ",
-                [
-                    f"{patient.full_name()} ({patient.username})"
-                    for patient in patients
-                ],
+                [f"{patient.full_name()} ({patient.username})" for patient in patients],
             )
         except Back:
             return
@@ -62,7 +61,7 @@ def _add_conditions(service: MHWPService, patient_id: int) -> None:
     if conditions is not None:
         service.add_conditions(patient_id, conditions)
         ok("Conditions saved.")
-
+        pause()
 
 def _add_note(service: MHWPService, patient_id: int) -> None:
     try:
@@ -74,6 +73,7 @@ def _add_note(service: MHWPService, patient_id: int) -> None:
         return
     service.add_note(patient_id, note)
     ok("Note added.")
+    pause()
 
 def _show_record(record: dict) -> None:
     patient = record["patient"]
@@ -88,7 +88,7 @@ def _show_record(record: dict) -> None:
     if notes:
         for note in notes:
             print(f"{note.get('date', '')} - {note.get('author', '')}")
-            print(f"  {note.get('text', '')}")
+            print(f"{note.get('text', '')}")
     else:
         print("No notes recorded.")
 
@@ -96,8 +96,10 @@ def _show_record(record: dict) -> None:
     print("\nRecent moods")
     show_table(
         ["Date", "Level", "Comment"],
-        [[mood.get("date", ""), mood.get("level", ""), mood.get("comment", "")]
-         for mood in moods],
+        [
+            [mood.get("date", ""), mood.get("level", ""), mood.get("comment", "")]
+            for mood in moods
+        ],
     )
 
     assessments = record["assessments"]

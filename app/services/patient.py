@@ -5,7 +5,7 @@ from app.services.base import BaseService
 from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
 from app.models.user import MHWP, Patient, user_from_dict
-from app.utils.constants import DATE_FMT, CRISIS_TEXT
+from app.utils.constants import DATE_FMT, CRISIS_TEXT, LOW_MOOD_THRESHOLD
 from app.utils.dates import date_from_str, now_str, today_str
 from app.utils.errors import AlreadyExists, NotFound, ValidationError
 from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
@@ -180,7 +180,7 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
 
     def crisis_check(self, level: int) -> Optional[str]:
         """Return a crisis message if the level is at or below a certain threshold, otherwise return None."""
-        if level <= 2:  # Threshold for crisis is level 2 or below
+        if level <= LOW_MOOD_THRESHOLD:
             return CRISIS_TEXT
         else:
             return None

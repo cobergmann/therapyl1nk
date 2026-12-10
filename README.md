@@ -1,4 +1,4 @@
-# therapyl1nk
+# TherapyLink
 
 A mental health management system for Group 1's coursework in COMP0066.
 
@@ -332,8 +332,6 @@ therapyl1nk/
 │   │   ├── base.py
 │   │   ├── booking.py
 │   │   ├── email.py
-│   │   ├── export.py
-│   │   ├── messages.py
 │   │   ├── mhwp.py
 │   │   ├── patient.py
 │   │   └── resources.py

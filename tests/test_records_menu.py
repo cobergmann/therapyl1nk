@@ -20,7 +20,17 @@ class RecordsMenuTests(RepoTestCase):
         with (
             mock.patch(
                 "builtins.input",
-                side_effect=["1", "1,2", "2", "Follow-up planned.", "", "0"],
+                # "" answers the pause() after each save
+                side_effect=[
+                    "1",
+                    "1,2",
+                    "",
+                    "2",
+                    "Follow-up planned.",
+                    "",
+                    "",
+                    "0",
+                ],
             ),
             redirect_stdout(output),
         ):
@@ -48,7 +58,8 @@ class RecordsMenuTests(RepoTestCase):
         self.service.set_conditions(self.patient["id"], ["Anxiety"])
         output = io.StringIO()
         with (
-            mock.patch("builtins.input", side_effect=["1", "2", "0"]),
+            # "" answers the pause() after the conditions are saved
+            mock.patch("builtins.input", side_effect=["1", "2", "", "0"]),
             redirect_stdout(output),
         ):
             _patient_record_menu(self.service, self.patient["id"])
@@ -61,7 +72,8 @@ class RecordsMenuTests(RepoTestCase):
         self.service.set_conditions(self.patient["id"], ["Anxiety"])
         output = io.StringIO()
         with (
-            mock.patch("builtins.input", side_effect=["1", "11", "2", "0"]),
+            # "" answers the pause() after the conditions are saved
+            mock.patch("builtins.input", side_effect=["1", "11", "2", "", "0"]),
             redirect_stdout(output),
         ):
             _patient_record_menu(self.service, self.patient["id"])

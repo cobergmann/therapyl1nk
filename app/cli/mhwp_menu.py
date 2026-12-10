@@ -58,9 +58,11 @@ def action_calendar(session: Session, s: Services) -> None:
         print("R = Requested | C = Confirmed | P = Past | - = Free")
 
         try:
-            choice = prompts.ask_text(
-                "N = Next week, P = Previous week, Q = Back: "
-            ).strip().upper()
+            choice = (
+                prompts.ask_text("N = Next week, P = Previous week, Q = Back: ")
+                .strip()
+                .upper()
+            )
         except prompts.Back:
             return
 
@@ -86,36 +88,28 @@ def action_requests(session: Session, s: Services) -> None:
     )
 
 
-def _manage_appointment(
-    session: Session, s: Services, action: str
-) -> None:
+def _manage_appointment(session: Session, s: Services, action: str) -> None:
     """Select and manage an eligible future appointment."""
 
     now = datetime.now()
 
     if action == "confirm":
-        appointments = s.booking.pending_for_mhwp(
-            session.user.id
-        )
+        appointments = s.booking.pending_for_mhwp(session.user.id)
         statuses = ("REQUESTED",)
         title = "PENDING APPOINTMENT REQUESTS"
 
     else:
-        appointments = s.booking.for_mhwp(
-            session.user.id
-        )
+        appointments = s.booking.for_mhwp(session.user.id)
         statuses = ("REQUESTED", "CONFIRMED")
         title = "UPCOMING ACTIVE APPOINTMENTS"
 
     appointments = [
-        a for a in appointments
-        if a.status in statuses
-        and datetime_from_str(a.start) > now
+        a
+        for a in appointments
+        if a.status in statuses and datetime_from_str(a.start) > now
     ]
 
-    appointments.sort(
-        key=lambda a: datetime_from_str(a.start)
-    )
+    appointments.sort(key=lambda a: datetime_from_str(a.start))
 
     if not appointments:
         prompts.info("No eligible upcoming appointments.")
@@ -126,8 +120,7 @@ def _manage_appointment(
     _show_appointment_table(appointments)
 
     choice = prompts.ask_int(
-        f"Select appointment [1-{len(appointments)}, "
-        "0 to go back]: ",
+        f"Select appointment [1-{len(appointments)}, " "0 to go back]: ",
         1,
         len(appointments),
     )
@@ -143,14 +136,12 @@ def _manage_appointment(
         )
 
     elif action == "cancel":
-        if prompts.ask_yes_no(
-            "Cancel this appointment? [y/N]: "
-        ):
+        if prompts.ask_yes_no("Cancel this appointment? [y/N]: "):
             result = s.booking.cancel(appointment.id)
 
-            prompts.ok(
-                f"Appointment #{result.id} cancelled."
-            )
+            prompts.ok(f"Appointment #{result.id} cancelled.")
+        else:
+            prompts.info("No changes were made to the appointment.")
 
 
 def _show_appointment_table(appointments) -> None:
@@ -161,19 +152,20 @@ def _show_appointment_table(appointments) -> None:
     for i, appointment in enumerate(appointments, start=1):
         start = datetime_from_str(appointment.start)
 
-        rows.append([
-            i,
-            appointment.patient_id,
-            start.strftime("%d/%m/%Y"),
-            start.strftime("%H:%M"),
-            appointment.status,
-        ])
+        rows.append(
+            [
+                i,
+                appointment.patient_id,
+                start.strftime("%d/%m/%Y"),
+                start.strftime("%H:%M"),
+                appointment.status,
+            ]
+        )
 
     prompts.show_table(
         ["No.", "Patient ID", "Date", "Time", "Status"],
         rows,
     )
-
 
 
 def action_records(session: Session, s: Services) -> None:
@@ -197,7 +189,7 @@ def action_dashboard(session: Session, s: Services) -> None:
         return
     try:
         choice = _ask_in_range(
-            f"View chart for which patient? [1-{len(rows)}, 0 to go back]",
+            f"View chart for which patient? [1-{len(rows)}, 0 to go back]: ",
             1,
             len(rows),
         )
@@ -216,6 +208,7 @@ def action_dashboard(session: Session, s: Services) -> None:
     except OSError:
         prompts.info("The chart file is saved. The browser could not be opened.")
     prompts.ok(f"Chart saved to {_display_path(path)} - opening in your browser.")
+    prompts.pause()
 
 
 def _show_alerts(session: Session, s: Services) -> None:

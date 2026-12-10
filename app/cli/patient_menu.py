@@ -16,7 +16,6 @@ from app.cli.prompts import (
     menu_loop,
     ok,
     pause,
-    print_menu,
     show_table,
     warn,
 )
@@ -67,15 +66,6 @@ def run(s: Services) -> None:
         },
         s,
     )
-
-
-def safety_plan_menu_action(s: Services) -> None:
-    safety_menu.run(s)
-
-
-def resources_menu_action(s: Services) -> None:
-    """Compatibility name used by the patient menu."""
-    meditation_search_action(s)
 
 
 # helpers

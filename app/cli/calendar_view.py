@@ -1,6 +1,7 @@
-from datetime import datetime, date, time, timedelta
+from datetime import datetime, date, timedelta
 from app.services.booking import BookingService, Slot
 from app.cli import prompts
+from app.utils.constants import WORK_DAYS, WORK_HOURS
 
 
 def show_week(booking: BookingService, mhwp_id: int, week_start: date):
@@ -12,7 +13,7 @@ def show_week(booking: BookingService, mhwp_id: int, week_start: date):
         print()
 
 
-        choice = pick_slot(slots, week_start)
+        choice = pick_slot(slots)
           
         
         if choice == "N":
@@ -32,7 +33,7 @@ def show_week(booking: BookingService, mhwp_id: int, week_start: date):
 def render_week(slots: list[Slot], week_start: date) -> str:
     """Render a week of slots as a table."""
     monday = week_start - timedelta(days=week_start.weekday())
-    friday = monday + timedelta(days=4)
+    friday = monday + timedelta(days=WORK_DAYS[-1])
 
     title = f"      Week from {monday:%d.%m.%Y} to {friday:%d.%m.%Y}\n"
 
@@ -49,14 +50,14 @@ def render_week(slots: list[Slot], week_start: date) -> str:
         else:
             symbols.append("-")
 
-    for hour in range (9,17):
-        x = (hour - 9)
+    for hour in range(*WORK_HOURS):
+        x = hour - WORK_HOURS[0]
         
         calendar += f"{hour:02d}:00  "
 
-        for day in range (5):
+        for _ in WORK_DAYS:
             calendar += f"[ {symbols[x]} ]  "
-            x = x+8
+            x += WORK_HOURS[1] - WORK_HOURS[0]
 
         calendar += "\n"
 
@@ -64,7 +65,7 @@ def render_week(slots: list[Slot], week_start: date) -> str:
 
 
 
-def pick_slot(slots: list[Slot], week_start: date):
+def pick_slot(slots: list[Slot]):
     while True:
 
         try:
@@ -80,7 +81,8 @@ def pick_slot(slots: list[Slot], week_start: date):
 
         try:
             user_hour = prompts.ask_text(
-                "Enter appointment hour (9-16, Q or 0 to go back): "
+                f"Enter appointment hour "
+                f"({WORK_HOURS[0]}-{WORK_HOURS[1] - 1}, Q or 0 to go back): "
             ).strip()
         except prompts.Back:
             return "Q"
@@ -97,8 +99,11 @@ def pick_slot(slots: list[Slot], week_start: date):
             print("Invalid date or hour. Please try again.")
             continue
 
-        if user_datetime.hour not in range(9, 17):
-            print("Appointments must start between 9:00 and 16:00.")
+        if user_datetime.hour not in range(*WORK_HOURS):
+            print(
+                f"Appointments must start between "
+                f"{WORK_HOURS[0]}:00 and {WORK_HOURS[1] - 1}:00."
+            )
             continue
 
         selected_slot = None

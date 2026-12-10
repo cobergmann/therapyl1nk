@@ -1,6 +1,5 @@
 """P2: prompts to collect input from the user via the CLI."""
 
-from cProfile import label
 from datetime import date
 from typing import Any
 
@@ -11,7 +10,6 @@ from app.utils.validators import (
     validate_text,
     validate_int,
     validate_date,
-    validate_conditions,
 )
 from app.utils.constants import CONDITIONS, MAX_LEN_SPECIALISATION
 

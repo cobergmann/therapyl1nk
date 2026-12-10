@@ -9,6 +9,7 @@ from app.cli.prompts import warn
 from app.models.appointment import Appointment
 from app.models.user import MHWP, Patient, user_from_dict
 from app.services.base import BaseService
+from app.utils.constants import SLOT_MINUTES, WORK_DAYS, WORK_HOURS
 from app.services.email import EmailService
 from app.utils.errors import (
     AppError,
@@ -50,9 +51,9 @@ class BookingService(BaseService):
 
         monday = week_start - timedelta(days=week_start.weekday())
 
-        for i in range(5):
+        for i in WORK_DAYS:
             slot_date = monday + timedelta(days=i)
-            for y in range(9, 17):
+            for y in range(*WORK_HOURS):
                 slot_start = datetime.combine(slot_date, time(hour=y))
 
                 if slot_start <= current_datetime:
@@ -105,8 +106,8 @@ class BookingService(BaseService):
             raise ValidationError("You can only request appointments in the future")
 
         if (
-            start.hour < 9
-            or start.hour > 16
+            start.hour < WORK_HOURS[0]
+            or start.hour >= WORK_HOURS[1]
             or start.minute != 0
             or start.second != 0
             or start.microsecond != 0
@@ -115,7 +116,7 @@ class BookingService(BaseService):
                 "Appointments must start on the hour, between 9 AM and 5 PM."
             )
 
-        if start.weekday() >= 5:
+        if start.weekday() not in WORK_DAYS:
             raise ValidationError("Appointments can only be booked Monday to Friday.")
         self._check_conflict(mhwp_id, start)
 
@@ -123,7 +124,7 @@ class BookingService(BaseService):
             patient_id=self.user.id,
             mhwp_id=mhwp_id,
             start=datetime_to_str(start),
-            end=datetime_to_str(start + timedelta(hours=1)),
+            end=datetime_to_str(start + timedelta(minutes=SLOT_MINUTES)),
             status="REQUESTED",
             requested_at=now_str(),
         )
@@ -344,8 +345,8 @@ class BookingService(BaseService):
             raise ValidationError("You can only reschedule to a future time.")
 
         if (
-            new_start.hour < 9
-            or new_start.hour > 16
+            new_start.hour < WORK_HOURS[0]
+            or new_start.hour >= WORK_HOURS[1]
             or new_start.minute != 0
             or new_start.second != 0
             or new_start.microsecond != 0
@@ -355,7 +356,7 @@ class BookingService(BaseService):
                 "Appointments must start on the hour, between 9 AM and 5 PM."
             )
 
-        if new_start.weekday() >= 5:
+        if new_start.weekday() not in WORK_DAYS:
             raise ValidationError("Appointments can only be booked Monday to Friday.")
 
         self._check_conflict(appointment_data["mhwp_id"], new_start)
@@ -364,7 +365,7 @@ class BookingService(BaseService):
             patient_id=appointment_data["patient_id"],
             mhwp_id=appointment_data["mhwp_id"],
             start=datetime_to_str(new_start),
-            end=datetime_to_str(new_start + timedelta(hours=1)),
+            end=datetime_to_str(new_start + timedelta(minutes=SLOT_MINUTES)),
             status="REQUESTED",
             requested_at=now_str(),
         )
@@ -424,7 +425,7 @@ class BookingService(BaseService):
 
     def _check_conflict(self, mhwp_id: int, start: datetime) -> None:
         appointments = self.repo.find("appointments", mhwp_id=mhwp_id)
-        new_end = start + timedelta(hours=1)
+        new_end = start + timedelta(minutes=SLOT_MINUTES)
 
         for appointment in appointments:
             appointment_start = datetime_from_str(appointment["start"])

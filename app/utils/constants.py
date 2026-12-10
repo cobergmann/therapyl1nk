@@ -13,7 +13,6 @@ CONDITIONS = [
 ]
 
 MOOD_LEVELS = {
-    # TODO make colors usable in code (e.g. set values to #hex)
     6: ("Very good", "dark green"),
     5: ("Good", "light green"),
     4: ("Neutral", "yellow"),

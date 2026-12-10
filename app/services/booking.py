@@ -153,7 +153,9 @@ class BookingService(BaseService):
                 raise AlreadyExists("You are already on the waiting list.")
             self.repo.delete("waiting_list", entries[0]["id"], actor=self.user)
         self.repo.add(
-            "waiting_list", {"patient_id": self.user.id, "mhwp_id": mhwp_id}, actor=self.user
+            "waiting_list",
+            {"patient_id": self.user.id, "mhwp_id": mhwp_id},
+            actor=self.user,
         )
 
     def leave_waiting_list(self) -> None:
@@ -206,7 +208,9 @@ class BookingService(BaseService):
         try:
             self._offer_waiting_list_slot(appointment)
         except (AppError, ValueError) as error:
-            warn(f"Could not offer the freed slot for appointment #{appointment.id}. {error}")
+            warn(
+                f"Could not offer the freed slot for appointment #{appointment.id}. {error}"
+            )
 
     def _offer_waiting_list_slot(self, appointment: Appointment) -> None:
         """Email the first eligible patient about a newly available future slot."""
@@ -231,7 +235,9 @@ class BookingService(BaseService):
                 or patient.get("mhwp_id") != appointment.mhwp_id
             ):
                 continue
-            bookings = self.repo.find("appointments", patient_id=patient_id, start=appointment.start)
+            bookings = self.repo.find(
+                "appointments", patient_id=patient_id, start=appointment.start
+            )
             if any(booking["status"] != Appointment.CANCELLED for booking in bookings):
                 continue
 
@@ -452,63 +458,3 @@ class BookingService(BaseService):
         self.last_notification_statuses = self.email_service.notify_appointment(
             appt, event, patient, mhwp, previous_start=previous_start, actor=self.user
         )
-
-
-# ============================================================
-# TODO — BOOKINGSERVICE: FINAL TESTING AND INTEGRATION
-# ============================================================
-#
-# IMPLEMENTATION:
-# [x] week_slots()
-# [x] for_patient()
-# [x] for_mhwp()
-# [x] pending_for_mhwp()
-# [x] _check_conflict()
-# [x] confirm()
-# [x] cancel()
-# [x] request()
-# [x] reschedule()
-# [x] upcoming()
-#
-# REMAINING WORK:
-#
-# [ ] 1. Comprehensive automated tests
-#     - Convert manual tests into pytest tests with assertions.
-#     - Test invalid dates, times, permissions, and statuses.
-#     - Test overlap boundaries and cancelled appointments.
-#     - Use isolated temporary repositories for tests.
-#
-# [ ] 2. Email notification integration
-#     - Implement or connect EmailService.
-#     - Confirm: notify patient and MHWP.
-#     - Cancel: notify patient and MHWP.
-#     - Reschedule: one notification containing old/new times.
-#     - Ensure email failures don't corrupt booking data.
-#
-# [ ] 3. Custom exceptions
-#     - Review app/utils/errors.py.
-#     - Use InvalidState for invalid status transitions.
-#     - Align exception behavior with project requirements.
-#
-# [ ] 4. Booking validation and security
-#     - Handle missing patient records in request().
-#     - Check valid MHWP assignments.
-#     - Enforce working days if required by specification.
-#     - Reject nonzero seconds/microseconds in slot times.
-#     - Validate negative/zero within_hours in upcoming().
-#     - Verify role-specific ownership permissions.
-#     - Sort upcoming appointments chronologically.
-#
-# [ ] 5. Rescheduling reliability
-#     - Ensure original booking remains safe if creation fails.
-#     - Ensure no duplicate active appointments after failure.
-#     - Consider an atomic repository operation.
-#
-# [ ] 6. Integration testing
-#     - Check compatibility with main.py and login sessions.
-#     - Connect BookingService to patient/MHWP interfaces.
-#     - Test complete request -> confirm -> reschedule flow.
-#     - Test cancellation and persistence after restart.
-#     - Verify behavior against the assignment specification.
-#
-# ============================================================

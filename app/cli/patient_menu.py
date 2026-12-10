@@ -585,6 +585,7 @@ def cancel_appointment_action(s: Services) -> None:
         return
 
     if not ask_yes_no("Cancel this appointment? [y/N]: "):
+        info("No changes were made to the appointment.")
         return
 
     s.booking.cancel(appointment.id)

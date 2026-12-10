@@ -3,12 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.cli.prompts import (
-    Back,
     ask_int,
-    fail,
     info,
+    menu_loop,
     ok,
-    print_menu,
     show_table,
 )
 from app.services.assessment import (
@@ -18,7 +16,6 @@ from app.services.assessment import (
     reliable_changes,
 )
 from app.utils.dates import datetime_from_str, human
-from app.utils.errors import AppError
 
 if TYPE_CHECKING:
     from app.cli.app import Services
@@ -30,34 +27,15 @@ def run(s: Services) -> None:
         info("Questionnaires are unavailable.")
         return
 
-    while True:
-        print_menu(
-            "QUESTIONNAIRES",
-            {
-                1: "Complete PHQ-9",
-                2: "Complete GAD-7",
-                3: "View my assessment history",
-                0: "Back",
-            },
-        )
-        try:
-            choice = ask_int("Choose [0-3]: ", 0, 3)
-        except Back:
-            return
-        if choice == 0:
-            return
-
-        try:
-            if choice == 1:
-                _take(service, "PHQ9")
-            elif choice == 2:
-                _take(service, "GAD7")
-            else:
-                _show_history(service)
-        except Back:
-            continue
-        except AppError as error:
-            fail(str(error))
+    menu_loop(
+        "QUESTIONNAIRES",
+        {
+            1: ("Take the PHQ-9", lambda: _take(service, "PHQ9")),
+            2: ("Take the GAD-7", lambda: _take(service, "GAD7")),
+            3: ("View completed questionnaires", lambda: _show_history(service)),
+            0: ("Back", None),
+        },
+    )
 
 
 def _take(service: AssessmentService, kind: str) -> None:

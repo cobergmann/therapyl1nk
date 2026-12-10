@@ -89,9 +89,9 @@ Models, JSON storage, demo data, authentication and user deletion with related r
 
 The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. 
 The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, delete accounts, and open the service statistics. 
-The patient menu provides profile, mood, journal, questionnaire, meditation-resource and appointment management features. It also recommends up to three exercises when it opens. 
+The patient menu provides profile, mood, journal, questionnaire, meditation-resource, appointment and waiting-list features. It also recommends up to three exercises when it opens.
 The MHWP menu provides the dashboard, patient-record workflow, calendar view and appointment management features. Logging out returns to the login prompt, so another user can sign in without restarting.
-Menus use a shared numbered-menu loop: selecting an action returns to that menu, `0` leaves it, and going back from an action returns to the menu. Application errors are displayed and do not close the menu.
+Numbered action menus share the loop in `app/cli/prompts.py`: after an action or going back, the menu is shown again; `0` leaves it. Application errors from an action are displayed and the menu continues. The MHWP patient-record view is refreshed before each menu prompt; an error during that refresh is displayed and closes the record menu.
 The booking service is fully integrated into the patient and MHWP menus. Patients can view their assigned MHWP's availability through a text-based weekly calendar, request appointments and manage existing bookings. 
 MHWPs can navigate their weekly calendar, view requested and confirmed appointments, and confirm or cancel bookings. 
 The booking service validates appointment requests, prevents conflicting bookings and manages appointment status changes. Email notifications are generated for both parties when appointments are confirmed, cancelled or rescheduled. 

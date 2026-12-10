@@ -11,6 +11,7 @@ from app.cli.prompts import (
     ok,
     print_menu,
     show_table,
+    pause,
 )
 from app.cli.assessment_menu import show_reliable_changes
 from app.services.mhwp import MHWPService
@@ -65,6 +66,7 @@ def _patient_record_menu(service: MHWPService, patient_id: int) -> None:
                 if conditions is not None:
                     service.add_conditions(patient_id, conditions)
                     ok("Conditions saved.")
+                    pause()
             elif choice == 2:
                 try:
                     note = ask_multiline(
@@ -75,6 +77,7 @@ def _patient_record_menu(service: MHWPService, patient_id: int) -> None:
                     continue
                 service.add_note(patient_id, note)
                 ok("Note added.")
+                pause()
         except Back:
             return
         except AppError as error:

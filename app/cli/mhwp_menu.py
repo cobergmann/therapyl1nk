@@ -160,6 +160,8 @@ def _manage_appointment(session: Session, s: Services, action: str) -> None:
             result = s.booking.cancel(appointment.id)
 
             prompts.ok(f"Appointment #{result.id} cancelled.")
+        else:
+            prompts.info("No changes were made to the appointment.")
 
 
 def _show_appointment_table(appointments) -> None:

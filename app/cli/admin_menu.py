@@ -128,6 +128,11 @@ def set_disabled_action(s: Services):
         ],
     )
     selected_user = all_users[selected_user_index].to_dict()
+    if not ask_yes_no(
+        f"Update access for {selected_user['first_name']} {selected_user['last_name']}? [y/N]: "
+    ):
+        info("No changes were made to the user.")
+        return
     s.admin.set_disabled(
         selected_user["id"], False if selected_user["is_disabled"] else True
     )

@@ -58,8 +58,18 @@ raises `PermissionDenied` unless `session.user` is an administrator.
 Both listings include disabled users, because the administrator needs them in
 order to re-enable an account. `allocate` raises `NotFound` when either ID is
 unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
-patient is refused rather than silently accepted. Reallocating a patient who
-already has an MHWP succeeds and returns normally; asking for confirmation
+patient is refused rather than silently accepted. Allocating a patient to the
+MHWP they already have changes nothing: the unchanged `Patient` is returned
+before the MHWP ID is looked at. A real reallocation first cancels the
+patient's `REQUESTED` and `CONFIRMED` appointments that are still to come with
+their previous MHWP, through `BookingService.cancel` with the reason `The
+patient has been reallocated`, so both parties are emailed and each freed slot
+is offered to the waiting list. Appointments in the past, appointments already
+cancelled, and appointments with any other MHWP are left alone. The
+cancellations run after both IDs have been validated, so an unknown MHWP ID
+cancels nothing. `BookingService.cancel` takes an administrator as the actor
+and allows them to cancel an appointment that is not their own, while patients
+and MHWPs are still held to their own appointments. Asking for confirmation
 belongs to the menu. The allocation is saved before the `Patient` is returned.
 Writes call `_require_active()`, so a disabled administrator is refused with
 `PermissionDenied`, while `list_patients` and `list_mhwps` do not call it and

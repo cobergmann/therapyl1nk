@@ -210,33 +210,6 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         alice = self.repo.get_user_by_username("patient1")
         omar = self.repo.get_user_by_username("patient2")
         carl = self.repo.get_user_by_username("patient3")
-<<<<<<< Updated upstream
-        yesterday = date.today() - timedelta(days=1)
-        tomorrow = date.today() + timedelta(days=1)
-        # Clear the seeded bookings so the weights below are exact.
-        self.repo._save("appointments", [], audit=False)
-        self._add_phq9(carl["id"], [0] * 8 + [1], "2026-01-01T10:00")
-        self._add_phq9(carl["id"], [0] * 8 + [2], "2026-06-01T10:00")
-        self.repo.add(
-            "assessments",
-            {
-                "patient_id": carl["id"],
-                "kind": "GAD7",
-                "answers": [3] * 7,
-                "total": 21,
-                "band": "severe",
-                "taken_at": "2026-07-01T10:00",
-            },
-        )
-        self._add_appointment(
-            omar["id"], mhwp["id"], yesterday, "CANCELLED", omar["id"]
-        )
-        self._add_appointment(
-            omar["id"], mhwp["id"], yesterday, "CANCELLED", mhwp["id"]
-        )
-        self._add_appointment(omar["id"], mhwp["id"], tomorrow, "CANCELLED", omar["id"])
-        self._add_appointment(omar["id"], mhwp["id"], yesterday, "CONFIRMED")
-=======
         self._add_phq9(carl["id"], [0] * 8 + [1], "2026-01-01T10:00")
         self._add_phq9(carl["id"], [0] * 8 + [3], "2026-06-01T10:00")
         self.repo.add(
@@ -250,7 +223,6 @@ class TestAnalyticsPlaceholders(RepoTestCase):
                 "taken_at": "2026-07-01T10:00",
             },
         )
->>>>>>> Stashed changes
         rows = service.dashboard(session.user.id)
         by_id = {row["patient_id"]: row for row in rows}
         self.assertEqual(by_id[carl["id"]]["phq9_item9"], 3)
@@ -361,16 +333,6 @@ class TestMhwpMenu(RepoTestCase):
         text = self._run(["4", "1", "", "0"])
         self.assertIn("DASHBOARD  (3 patients)", text)
         self.assertIn("Ranked order:", text)
-<<<<<<< Updated upstream
-        self.assertIn("1. Alice Smith - risk 10", text)
-        self.assertLess(
-            text.index("1. Alice Smith - risk 10"), text.index("2. Omar Haddad - risk ")
-        )
-        self.assertLess(
-            text.index("2. Omar Haddad - risk "), text.index("3. Carl Wu - risk ")
-        )
-        self.assertIn("mood streak 3 x 2 = 6", text)
-=======
         self.assertIn("1. Alice Smith - risk 18", text)
         self.assertLess(
             text.index("1. Alice Smith - risk 18"), text.index("2. Omar Haddad - risk ")
@@ -379,7 +341,6 @@ class TestMhwpMenu(RepoTestCase):
             text.index("2. Omar Haddad - risk "), text.index("3. Carl Wu - risk ")
         )
         self.assertIn("mood streak 12 days, 7 counted x 2 = 14", text)
->>>>>>> Stashed changes
         self.assertIn("mood trend down = 4", text)
         self.assertIn("14 + 4 + 0 = 18", text)
         self.assertIn("PHQ-9 item 9 x 8", text)

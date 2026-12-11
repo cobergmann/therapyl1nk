@@ -3,6 +3,7 @@
 from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 import json
 import os
@@ -152,18 +153,23 @@ class Repository:
         user = self.get("users", user_id)
         if user is None:
             raise NotFound("That user no longer exists.")
+        cascade_id = uuid4().hex
         if user["role"] == "patient":
             for collection in ["appointments", "moods", "journals", "assessments", "safety_plans", "waiting_list"]:
                 kept = [r for r in self.get_all(collection) if r["patient_id"] != user_id]
-                self._save(collection, kept, actor=actor)
+                self._save(collection, kept, actor=actor, cascade_id=cascade_id)
         elif user["role"] == "mhwp":
             for collection in ["appointments", "waiting_list"]:
                 kept = [r for r in self.get_all(collection) if r["mhwp_id"] != user_id]
-                self._save(collection, kept, actor=actor)
-            for patient in self.find("users", role="patient", mhwp_id=user_id):
-                patient["mhwp_id"] = None
-                self.update("users", patient, actor=actor)
-        self.delete("users", user_id, actor=actor)
+                self._save(collection, kept, actor=actor, cascade_id=cascade_id)
+
+        users = self.get_all("users")
+        if user["role"] == "mhwp":
+            for patient in users:
+                if patient.get("role") == "patient" and patient.get("mhwp_id") == user_id:
+                    patient["mhwp_id"] = None
+        kept_users = [record for record in users if record["id"] != user_id]
+        self._save("users", kept_users, actor=actor, cascade_id=cascade_id)
 
     def delete_all(self) -> None:
         """Remove all saved collections, including the audit log."""
@@ -179,7 +185,13 @@ class Repository:
             raise DataFileError(f"Could not delete {collection}.json.") from error
 
     def _save(
-        self, collection: str, records: list[dict], *, actor: User | None = None, audit: bool = True
+        self,
+        collection: str,
+        records: list[dict],
+        *,
+        actor: User | None = None,
+        audit: bool = True,
+        cascade_id: str | None = None,
     ) -> None:
         """Save changed records and audit them, including bulk changes."""
         if collection == AUDIT_LOG:
@@ -208,6 +220,8 @@ class Repository:
                 collection, before.get(record_id), after.get(record_id), users
             )
             entry = audit_entry(actor_label, operation, collection, record_id, description)
+            if cascade_id is not None:
+                entry["cascade_id"] = cascade_id
             if collection == "users" and operation == "delete":
                 entry["username"] = before[record_id].get("username")
             entries.append(entry)

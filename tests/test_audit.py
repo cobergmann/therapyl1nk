@@ -55,6 +55,16 @@ class TestAuditLog(RepoTestCase):
             self.assertEqual(entry["operation"], "delete")
             self.assertIn("Hugo Silva", entry["description"])
 
+        output = io.StringIO()
+        with (patch("builtins.input", side_effect=["admin", "", "6", "0", "q"]),
+              redirect_stdout(output)):
+            run(self.repo)
+        deletion_lines = [line for line in output.getvalue().splitlines() if "| Deleted " in line]
+        self.assertEqual(len(deletion_lines), 1)
+        self.assertIn("Deleted account for Hugo Silva (patient8)", deletion_lines[0])
+        self.assertIn("safety plans 1", deletion_lines[0])
+        self.assertIn("journals 1", deletion_lines[0])
+
     def test_failed_audit_write_restores_the_previous_data(self):
         admin = AdminService(self.repo, self.login("admin"))
         hugo = self.login("patient8").user

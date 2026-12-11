@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.services.base import BaseService
 from app.services.auth import Session
 from app.storage.audit import AUDIT_LOG
@@ -11,6 +13,9 @@ from app.utils.validators import (
     validate_text,
 )
 from app.utils.constants import MAX_LEN_SPECIALISATION
+from app.utils.dates import datetime_from_str
+
+from app.services.booking import BookingService
 
 _VALIDATORS = {
     "first_name": validate_name,
@@ -54,10 +59,29 @@ class AdminService(BaseService):
             raise NotFound("A patient with this ID could not be found.")
         else:
             patient = user_from_dict(result)
+        if patient.mhwp_id == mhwp_id:
+            return patient  # no reallocation needed
         result = self.repo.get("users", mhwp_id)
         if not result or result["role"] != "mhwp":
             raise NotFound("An MHWP with this ID could not be found.")
         else:
+            # reallocation clears all patient's appointments with the old mhwp
+            result = self.repo.find(
+                "appointments", patient_id=patient_id, mhwp_id=patient.mhwp_id
+            )
+            appointment_ids = [
+                a["id"]
+                for a in result
+                if datetime_from_str(a["start"]) > datetime.now()
+                and a["status"] in ("REQUESTED", "CONFIRMED")
+            ]
+            if appointment_ids:
+                self.booking = BookingService(self.repo, self.session)
+                for appointment_id in appointment_ids:
+                    self.booking.cancel(
+                        appointment_id, "The patient has been reallocated"
+                    )
+
             patient.mhwp_id = mhwp_id
             self.repo.update("users", patient.to_dict(), actor=self.user)
 
@@ -105,7 +129,9 @@ class AdminService(BaseService):
         self._require_active()
         entries = self.repo.get_all(AUDIT_LOG)
         for entry in entries:
-            if any(not isinstance(entry.get(field), str)
-                   for field in ("timestamp", "actor", "description")):
+            if any(
+                not isinstance(entry.get(field), str)
+                for field in ("timestamp", "actor", "description")
+            ):
                 raise DataFileError("The audit log contains an invalid entry.")
         return entries[::-1]

@@ -6,7 +6,9 @@ Uses the folder tests/test_data, deleted after each test.
 import os
 import unittest
 
+from app.services.admin import AdminService
 from app.services.auth import AuthService, Session
+from app.storage.audit import AUDIT_LOG
 from app.storage.repository import Repository
 from app.storage.seed import (
     CANCELLED_APPOINTMENTS,
@@ -18,7 +20,7 @@ from app.storage.seed import (
     create_demo_data,
 )
 from app.models.user import MHWP, Admin, Patient
-from app.utils.errors import AuthError, DataFileError, PermissionDenied
+from app.utils.errors import AlreadyExists, AuthError, DataFileError, PermissionDenied
 from tests.base import RepoTestCase
 
 TEST_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_data")
@@ -119,6 +121,39 @@ class TestRegister(RepoTestCase):
     def test_new_mhwp_gets_the_next_username(self):
         user = self.auth.register(MHWP("", "Ann", "Kim", "ann.kim@example.com", "Counselling"))
         self.assertEqual(user.username, "mhwp4")
+
+    def test_duplicate_account_email_is_rejected_without_consuming_a_username(self):
+        user = Patient("", "Ivy", "Lee", " BEN.JONES@EXAMPLE.COM ", "sam.lee@example.com")
+        with self.assertRaises(AlreadyExists):
+            self.auth.register(user)
+        self.assertIsNone(self.repo.get_user_by_username("patient9"))
+        self.assertEqual(self.repo.get_all(AUDIT_LOG), [])
+
+        user.email = "ivy.lee@example.com"
+        self.assertEqual(self.auth.register(user).username, "patient9")
+
+    def test_registration_does_not_reuse_deleted_usernames_after_reopening(self):
+        admin = AdminService(self.repo, self.login("admin"))
+        cases = [
+            ("patient8", Patient("", "Ivy", "Lee", "ivy.lee@example.com", "sam.lee@example.com"), "patient9"),
+            ("mhwp3", MHWP("", "Ann", "Kim", "ann.kim@example.com", "Counselling"), "mhwp4"),
+        ]
+        for deleted, new_user, expected in cases:
+            with self.subTest(username=deleted):
+                admin.delete_user(self.repo.get_user_by_username(deleted)["id"])
+                reopened = AuthService(Repository(self.repo.data_folder))
+                self.assertEqual(reopened.register(new_user).username, expected)
+                self.assertIsNone(self.repo.get_user_by_username(deleted))
+
+    def test_registration_reserves_usernames_in_older_audit_entries(self):
+        admin = AdminService(self.repo, self.login("admin"))
+        admin.delete_user(self.repo.get_user_by_username("patient8")["id"])
+        entries = self.repo.get_all(AUDIT_LOG)
+        self.assertEqual(entries[-1].pop("username"), "patient8")
+        self.repo._write(AUDIT_LOG, entries)
+
+        user = Patient("", "Ivy", "Lee", "ivy.lee@example.com", "sam.lee@example.com")
+        self.assertEqual(self.auth.register(user).username, "patient9")
 
     def test_password_is_kept(self):
         user = Patient("", "Ivy", "Lee", "ivy.lee@example.com", "sam.lee@example.com", password="secret")

@@ -1,7 +1,7 @@
 """P2: admin services."""
 
 from tests.base import RepoTestCase
-from app.utils.errors import NotFound, PermissionDenied, ValidationError
+from app.utils.errors import AlreadyExists, NotFound, PermissionDenied, ValidationError
 from app.services.admin import AdminService
 
 
@@ -61,6 +61,16 @@ class TestAllocate(AdminTestCase):
 
 
 class TestEditUser(AdminTestCase):
+
+    def test_duplicate_email_rejects_the_whole_edit(self):
+        patient = self.repo.get_user_by_username("patient1")
+        with self.assertRaises(AlreadyExists):
+            self.admin.edit_user(patient["id"], first_name="Alicia", email=" BEN.JONES@EXAMPLE.COM ")
+        self.assertEqual(self.repo.get("users", patient["id"]), patient)
+
+        updated = self.admin.edit_user(patient["id"], first_name="Alicia", email=patient["email"].upper())
+        self.assertEqual(updated.first_name, "Alicia")
+        self.assertEqual(updated.email, patient["email"])
 
     def test_unknown_id_is_rejected(self):
         self.assertRaises(NotFound, self.admin.edit_user, 9999, name="Helga")

@@ -144,7 +144,11 @@ def profile_action(s: Services) -> None:
     changes = {}
     for label, attribute, ask_function in fields:
         current = getattr(user, attribute)  # show the current value in brackets
-        value = ask_function(f"{label} [{current}]: ", optional=True)
+        prompt = f"{label} [{current}]: "
+        if attribute == "email":
+            value = ask_email(prompt, optional=True, repo=s.patient.repo, user_id=user.id)
+        else:
+            value = ask_function(prompt, optional=True)
         if value is not None:  # only send what the user changed
             changes[attribute] = value
 

@@ -102,10 +102,12 @@ def edit_user_action(s: Services):
     print("Press enter to keep a value, 0 to cancel")
     for label, attribute, handler in editable_attributes[selected_user["role"]]:
         current_value = selected_user[attribute]
-        change = handler(
-            f"{label} [{', '.join(current_value) if isinstance(current_value, list) else current_value}]: ",
-            optional=True,
-        )
+        displayed = ", ".join(current_value) if isinstance(current_value, list) else current_value
+        prompt = f"{label} [{displayed}]: "
+        if attribute == "email":
+            change = ask_email(prompt, optional=True, repo=s.admin.repo, user_id=selected_user["id"])
+        else:
+            change = handler(prompt, optional=True)
         if change is not None:
             changes[attribute] = change
     if not changes:

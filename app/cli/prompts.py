@@ -3,7 +3,8 @@
 from datetime import date
 from typing import Any
 
-from app.utils.errors import AppError, ValidationError
+from app.storage.repository import Repository
+from app.utils.errors import AlreadyExists, AppError, ValidationError
 from app.utils.validators import (
     validate_name,
     validate_email,
@@ -44,8 +45,23 @@ def ask_text(prompt: str, optional: bool = False, max_len: int = 200) -> str | N
     return ask(prompt, lambda v: validate_text(v, max_len), optional)
 
 
-def ask_email(prompt: str, optional: bool = False) -> str | None:
-    return ask(prompt, validate_email, optional)
+def ask_email(
+    prompt: str,
+    optional: bool = False,
+    *,
+    repo: Repository | None = None,
+    user_id: int | None = None,
+) -> str | None:
+    def validate(value: str) -> str:
+        email = validate_email(value)
+        if repo is not None:
+            try:
+                repo.require_available_email(email, user_id=user_id)
+            except AlreadyExists as error:
+                raise ValidationError(str(error)) from error
+        return email
+
+    return ask(prompt, validate, optional)
 
 
 def ask_conditions(

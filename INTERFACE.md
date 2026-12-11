@@ -178,6 +178,7 @@ that reads `config.json`, as `BookingService` does.
 | `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
 | `crisis_check(level)`                                                               | `CRISIS_TEXT` or `None`            |
 | `notify_mhwp_of_crisis(entry)`                                                      | `"sent"`, `"outbox"` or `None`     |
+| `notify_mhwp_of_phq9_crisis(assessment)`                                            | `"sent"`, `"outbox"` or `None`     |
 
 `update_profile` requires an active patient, changes only provided fields, and
 validates supplied names and email addresses. It persists the changes and
@@ -210,6 +211,10 @@ level of 2 or below, and `None` otherwise. `notify_mhwp_of_crisis` emails the
 patient's MHWP the mood level and date (not the comment). It returns the
 `EmailService.send` status, or `None` if no MHWP is assigned. The patient menu
 calls both after a mood is saved.
+For a completed PHQ-9 with question 9 answered 2, 3 or 4,
+`notify_mhwp_of_phq9_crisis` emails the assigned MHWP the response and completion
+time. The questionnaire menu displays `CRISIS_TEXT` and reports the delivery
+status; an unavailable notification is written to the email outbox.
 
 ## Safety plan service
 
@@ -339,7 +344,9 @@ already has that recipient and subject, nothing is sent. The return value is
 one note per email just sent or saved to the outbox. An `AppError` from
 `send` becomes a "Could not email" note and does not stop the other patients.
 The MHWP menu calls both methods when it opens, prints each alert with `warn`
-and each note with `info`, then shows the menu.
+and each note with `info`, then shows the menu. If the logged-in MHWP is
+disabled, it warns that the account cannot make changes; read access remains
+available while service-level checks refuse writes.
 
 The MHWP menu's Dashboard option prints `format_risk_weights()`, then a
 `Ranked order` list. The order is:
@@ -416,7 +423,11 @@ patient's assessment. `history(patient_id, kind=None) -> list[Assessment]`
 returns newest-first history; patients can only access their own history, and
 MHWPs can access only their assigned patients' history. The patient CLI displays
 the configured informational disclaimer and lets a patient complete either
-questionnaire or review past results. The MHWP record includes the same history.
+questionnaire or review past results. Disabled patients can review past results
+but are stopped before starting PHQ-9 or GAD-7. During completion, answer 0 goes
+back to the previous question (and cancels from the first question), allowing
+the patient to review and change an earlier response before submission. The MHWP
+record includes the same history.
 
 ## Authentication
 

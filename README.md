@@ -55,8 +55,8 @@ Allocated demo patients `patient1` to `patient7` start with 30 days of mood entr
 
 ## Appointment email setup
 
-The booking service sends email notifications to both the patient and MHWP when
-an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
+The booking service emails the MHWP when a patient requests an appointment. It emails
+both parties when an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 
 1. Copy `config.example.json` to `config.json` in the project folder.
 2. Set `host` to `smtp.gmail.com`, `port` to `587`, `username` and `from_email`
@@ -97,7 +97,7 @@ MHWPs can navigate their weekly calendar, view requested and confirmed appointme
 The booking service validates appointment requests, prevents conflicting bookings and manages appointment status changes. Email notifications are generated for both parties when appointments are confirmed, cancelled or rescheduled. 
 Appointment data is stored in `data/appointments.json` and persists across sessions.
 
-New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
+New patients and MHWPs can register from the login prompt. Account email addresses must be unique. Usernames advance for each role (e.g. `patient9`), skipping usernames from deleted accounts. Users can set a password or press Enter for none. Patients can select conditions or skip that question.
 
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
 
@@ -140,6 +140,8 @@ The administrator's Summary lists the number of patients and MHWPs, unallocated 
 ## Audit log
 
 Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the local time, the account responsible, and what changed. Demo data creation is excluded from the log.
+
+Account deletions appear as one line with a count of related changes. The audit file keeps each underlying entry.
 
 The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
 

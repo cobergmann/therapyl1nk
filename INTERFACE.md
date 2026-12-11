@@ -449,9 +449,11 @@ record includes the same history.
 `Session(user)` holds the logged-in user in `session.user`.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
-`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` under the
-next free username (`patient9`, `mhwp4`, ...), keeping the password set on
-`user` (empty if none was typed), and returns it with its ID; any other role raises `PermissionDenied`.
+`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` with a unique
+email address and the next username in its role (`patient9`, `mhwp4`, ...).
+Usernames from deleted accounts are skipped. Registration keeps the password set
+on `user` (empty if none was typed) and returns it with its ID. Any other role
+raises `PermissionDenied`.
 
 ## Application loop
 

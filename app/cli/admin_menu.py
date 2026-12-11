@@ -21,6 +21,7 @@ from app.cli.prompts import (
     ask_specialisation,
 )
 
+from app.storage.audit import summarise_account_deletions
 from app.utils.constants import MAX_LEN_SPECIALISATION
 from app.utils.dates import human
 
@@ -121,10 +122,12 @@ def edit_user_action(s: Services):
     print("Press enter to keep a value, 0 to cancel")
     for label, attribute, handler in editable_attributes[selected_user["role"]]:
         current_value = selected_user[attribute]
-        change = handler(
-            f"{label} [{', '.join(current_value) if isinstance(current_value, list) else current_value}]: ",
-            optional=True,
-        )
+        displayed = ", ".join(current_value) if isinstance(current_value, list) else current_value
+        prompt = f"{label} [{displayed}]: "
+        if attribute == "email":
+            change = ask_email(prompt, optional=True, repo=s.admin.repo, user_id=selected_user["id"])
+        else:
+            change = handler(prompt, optional=True)
         if change is not None:
             changes[attribute] = change
     if not changes:
@@ -178,7 +181,7 @@ def delete_action(s: Services):
 
 
 def audit_log_action(s: Services) -> None:
-    entries = s.admin.audit_history()
+    entries = summarise_account_deletions(s.admin.audit_history())
     if not entries:
         info("No audit entries yet.")
         return

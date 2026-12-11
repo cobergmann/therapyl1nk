@@ -132,6 +132,11 @@ class BookingService(BaseService):
         new_id = self.repo.add("appointments", appointment.to_dict(), actor=self.user)
 
         appointment.id = new_id
+        try:
+            self._notify(appointment, "requested")
+        except AppError as error:
+            self.last_notification_statuses = []
+            warn(f"Appointment request saved, but the MHWP could not be notified. {error}")
         return appointment
 
     def join_waiting_list(self) -> None:

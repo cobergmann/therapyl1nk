@@ -82,7 +82,7 @@ def register_screen(auth: AuthService) -> None:
 
         first_name = ask_name("First name: ")
         last_name = ask_name("Last name: ")
-        email = ask_email("Email: ")
+        email = ask_email("Email: ", repo=auth.repo)
 
         if role == 0:
             emergency_email = ask_email("Emergency contact email: ")

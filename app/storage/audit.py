@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
+
 from app.utils.dates import now_str
 
 
 AUDIT_LOG = "audit_log"
+DELETED_ACCOUNT_PREFIX = "Deleted account for "
 
 RECORD_NAMES = {
     "appointments": "appointment",
@@ -49,6 +52,50 @@ def audit_entry(
     }
 
 
+def deleted_account_username(entry: dict) -> str:
+    """Read the username from a user-deletion audit entry."""
+    username = entry.get("username")
+    if isinstance(username, str):
+        return username
+
+    # Earlier entries recorded the username only in the account label.
+    description = entry.get("description")
+    if not isinstance(description, str) or not description.startswith(DELETED_ACCOUNT_PREFIX):
+        return ""
+    label = description.removeprefix(DELETED_ACCOUNT_PREFIX)
+    if label.endswith(")") and " (" in label:
+        return label.rsplit(" (", 1)[1][:-1]
+    return label
+
+
+def summarise_account_deletions(entries: list[dict]) -> list[dict]:
+    """Show completed account deletions on one line in the audit menu."""
+    completed = {}
+    related = defaultdict(Counter)
+    for entry in entries:
+        group = entry.get("cascade_id")
+        if not group:
+            continue
+        collection = entry["collection"]
+        if collection == "users" and entry["operation"] == "delete":
+            completed[group] = entry["id"]
+        else:
+            label = "allocations cleared" if collection == "users" else collection.replace("_", " ")
+            related[group][label] += 1
+
+    visible = []
+    for entry in entries:
+        group = entry.get("cascade_id")
+        if group in completed:
+            if entry["id"] != completed[group]:
+                continue
+            if group in related:
+                counts = ", ".join(f"{label} {count}" for label, count in related[group].items())
+                entry = {**entry, "description": f"{entry['description']} (related changes: {counts})"}
+        visible.append(entry)
+    return visible
+
+
 def describe_change(
     collection: str,
     before: dict | None,
@@ -69,7 +116,7 @@ def describe_change(
         if before is None:
             return "add", f"Created account for {target}"
         if after is None:
-            return "delete", f"Deleted account for {target}"
+            return "delete", DELETED_ACCOUNT_PREFIX + target
         if fields == {"mhwp_id"}:
             mhwp_id = record.get("mhwp_id")
             if mhwp_id is None:

@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, date
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -125,6 +125,94 @@ class TestMHWPBookingMenu(unittest.TestCase):
         self.services.booking.cancel.assert_called_once_with(4)
         self.services.booking.confirm.assert_not_called()
 
+    def test_weekly_appointments_display_patient_details(self):
+        self.services.booking.for_mhwp.return_value = [
+            self.later,
+            self.confirmed,
+            self.past,
+            self.future,
+        ]
+
+        patients = {
+            5: {"first_name": "Alice", "last_name": "Smith"},
+            6: {"first_name": "Omar", "last_name": "Haddad"},
+            7: {"first_name": "Carl", "last_name": "Wu"},
+        }
+
+        self.services.booking.repo.get.side_effect = (
+            lambda collection, patient_id: patients.get(patient_id)
+        )
+
+        with patch.object(prompts, "show_table") as table:
+            with patch("builtins.print"):
+                mhwp_menu._show_weekly_appointments(
+                    self.session,
+                    self.services,
+                    date(2026, 12, 7),
+                )
+
+        table.assert_called_once_with(
+            ["Date", "Time", "Patient ID", "Patient", "Status"],
+            [
+                ["07/12/2026", "10:00", 5, "Alice Smith", "REQUESTED"],
+                ["09/12/2026", "11:00", 6, "Omar Haddad", "REQUESTED"],
+                ["10/12/2026", "13:00", 5, "Alice Smith", "CONFIRMED"],
+                ["11/12/2026", "14:00", 7, "Carl Wu", "REQUESTED"],
+            ],
+        )
+
+        self.services.booking.for_mhwp.assert_called_once_with(
+            2, statuses=["REQUESTED", "CONFIRMED"]
+        )
+
+    def test_weekly_appointments_exclude_other_weeks(self):
+        self.services.booking.for_mhwp.return_value = [
+            self.future,
+            self.confirmed,
+        ]
+
+        with patch.object(prompts, "show_table") as table:
+            with patch.object(prompts, "info") as info:
+                with patch("builtins.print"):
+                    mhwp_menu._show_weekly_appointments(
+                        self.session,
+                        self.services,
+                        date(2026, 12, 14),
+                    )
+
+        table.assert_not_called()
+
+        info.assert_called_once_with(
+            "No appointments scheduled for this week."
+        )
+
+    def test_weekly_appointments_handle_missing_patient(self):
+        self.services.booking.for_mhwp.return_value = [
+            self.confirmed
+        ]
+
+        self.services.booking.repo.get.return_value = None
+
+        with patch.object(prompts, "show_table") as table:
+            with patch("builtins.print"):
+                mhwp_menu._show_weekly_appointments(
+                    self.session,
+                    self.services,
+                    date(2026, 12, 7),
+                )
+
+        table.assert_called_once_with(
+            ["Date", "Time", "Patient ID", "Patient", "Status"],
+            [
+                [
+                    "10/12/2026",
+                    "13:00",
+                    5,
+                    "Unknown patient",
+                    "CONFIRMED",
+                ],
+            ],
+        )
 
 if __name__ == "__main__":
     unittest.main()

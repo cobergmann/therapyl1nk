@@ -65,12 +65,12 @@ class AdminService(BaseService):
             raise NotFound("A patient with this ID could not be found.")
         else:
             patient = user_from_dict(result)
-        if patient.mhwp_id == mhwp_id:
-            return patient  # no reallocation needed
         result = self.repo.get("users", mhwp_id)
         if not result or result["role"] != "mhwp":
             raise NotFound("An MHWP with this ID could not be found.")
         else:
+            if patient.mhwp_id == mhwp_id:
+                return patient  # no reallocation needed
             # reallocation clears all patient's appointments with the old mhwp
             result = self.repo.find(
                 "appointments", patient_id=patient_id, mhwp_id=patient.mhwp_id

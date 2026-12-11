@@ -68,16 +68,19 @@ def allocate_action(s: Services):
         ],
     )
     selected_mhwp = mhwps[selected_mhwp_index]
-    if selected_patient.mhwp_id == selected_mhwp.id:
-        info(
-            f"{selected_patient.first_name} {selected_patient.last_name} is already assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
+    if selected_patient.mhwp_id:  # patient has mhwp already
+        if selected_patient.mhwp_id == selected_mhwp.id:
+            info(
+                f"{selected_patient.first_name} {selected_patient.last_name} is already assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
+            )
+            return
+        warn(
+            "Appointments with the patient's previous MHWP will be cancelled and cannot be recovered."
         )
-        return
-    warn("Appointments with the patient's previous MHWP will be cancelled.")
-    if not ask_yes_no(
-        f"Reallocate {selected_patient.first_name} {selected_patient.last_name}? This cannot be undone. [y/N]: "
-    ):
-        return
+        if not ask_yes_no(
+            f"Reallocate {selected_patient.first_name} {selected_patient.last_name}? [y/N]: "
+        ):
+            return
     s.admin.allocate(selected_patient.id, selected_mhwp.id)
     ok(
         f"{selected_patient.first_name} {selected_patient.last_name} is now assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."

@@ -52,6 +52,12 @@ class AdminService(BaseService):
             key=lambda x: x.last_name,
         )
 
+    def list_users(self) -> list[User]:
+        return sorted(
+            self.list_patients() + self.list_mhwps(),
+            key=lambda x: x.last_name,
+        )
+
     def allocate(self, patient_id: int, mhwp_id: int) -> Patient:
         self._require_active()
         result = self.repo.get("users", patient_id)

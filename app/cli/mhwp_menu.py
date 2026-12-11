@@ -10,7 +10,6 @@ from app.cli import prompts
 from app.cli.charts import text_bar_chart, write_html_chart
 from app.services.analytics import (
     LOW_STREAK_WEIGHT,
-    MISSED_WEIGHT,
     PHQ9_ITEM9_WEIGHT,
     format_risk_weights,
     format_trend_summary,
@@ -135,24 +134,29 @@ def _print_dashboard(rows: list[dict]) -> None:
             row["low_streak"],
             row["trend"],
             row["phq9_item9"],
-            row["missed_appointments"],
         )
         item9 = "none" if row["phq9_item9"] is None else str(row["phq9_item9"])
+        counted = parts["streak_days"]
+        actual = row["low_streak"]
+        if actual == counted:
+            streak_line = (
+                f"   mood streak {actual} x {LOW_STREAK_WEIGHT} "
+                f"= {parts['streak_points']}"
+            )
+        else:
+            streak_line = (
+                f"   mood streak {actual} days, {counted} counted x {LOW_STREAK_WEIGHT} "
+                f"= {parts['streak_points']}"
+            )
         print(f"{index}. {row['name']} - risk {row['risk_score']}")
-        print(
-            f"   mood streak {parts['streak_days']} x {LOW_STREAK_WEIGHT} "
-            f"= {parts['streak_points']}"
-        )
+        print(streak_line)
         print(f"   mood trend {parts['trend']} = {parts['trend_points']}")
         print(
             f"   PHQ-9 item 9 {item9} x {PHQ9_ITEM9_WEIGHT} = {parts['item9_points']}"
         )
         print(
-            f"   missed {parts['missed']} x {MISSED_WEIGHT} = {parts['missed_points']}"
-        )
-        print(
             f"   {parts['streak_points']} + {parts['trend_points']} + "
-            f"{parts['item9_points']} + {parts['missed_points']} = {row['risk_score']}"
+            f"{parts['item9_points']} = {row['risk_score']}"
         )
         print(
             f"   last mood {_mood_label(row['last_mood'])}, "

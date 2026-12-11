@@ -28,10 +28,20 @@ WORK_HOURS = (9, 17)  # 9 am to 5 pm; this implies last slot at 4 pm
 
 SLOT_MINUTES = 60
 
-# A mood at or below this level counts as low. The MHWP is alerted after this many low days in a row.
-LOW_MOOD_THRESHOLD = 2
+# Level 3 is "Low". A day at or below this counts toward the low-mood streak.
+# The MHWP is alerted after this many such days in a row.
+LOW_MOOD_THRESHOLD = 3
 LOW_STREAK_DAYS = 3
 
+<<<<<<< Updated upstream
+=======
+# Logging Bad (2) or Very bad (1) shows the crisis message. "Low" (3) does not.
+CRISIS_MOOD_THRESHOLD = 2
+
+# An MHWP carrying this many times the mean caseload counts as overloaded.
+CASELOAD_OVERLOAD_FACTOR = 1.5
+
+>>>>>>> Stashed changes
 DATE_FMT = "%Y-%m-%d"  # 2026-11-11
 
 DATETIME_FMT = "%Y-%m-%dT%H:%M"  # 2026-11-11T12:49

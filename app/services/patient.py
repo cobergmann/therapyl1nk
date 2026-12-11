@@ -5,7 +5,11 @@ from app.services.base import BaseService
 from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
 from app.models.user import MHWP, Patient, user_from_dict
+<<<<<<< Updated upstream
 from app.utils.constants import DATE_FMT
+=======
+from app.utils.constants import DATE_FMT, CRISIS_TEXT, CRISIS_MOOD_THRESHOLD
+>>>>>>> Stashed changes
 from app.utils.dates import date_from_str, now_str, today_str
 from app.utils.errors import AlreadyExists, NotFound, ValidationError
 from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
@@ -174,6 +178,29 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
         return user_from_dict(mhwp_record)                  # dict -> MHWP object
 
     def crisis_check(self, level: int) -> Optional[str]:
+<<<<<<< Updated upstream
         """Return a crisis message if the level is above a certain threshold, otherwise return None.
            (Extension) Return CRISIS_TEXT at/below the threshold."""
         raise NotImplementedError
+=======
+        """Return a crisis message if the level is at or below a certain threshold, otherwise return None."""
+        if level <= CRISIS_MOOD_THRESHOLD:
+            return CRISIS_TEXT
+        else:
+            return None
+
+
+    def notify_mhwp_of_crisis(self, entry: MoodEntry) -> Optional[str]:
+        """Notify the assigned MHWP that a low mood entry has been logged."""
+        mhwp = self.my_mhwp()
+        if mhwp is None:
+            return None  # No MHWP assigned, so no notification can be sent
+        subject = "TherapyLink: Patient Crisis Alert"
+        body = (
+            f"Dear {mhwp.full_name()},\n\n"
+            f"Patient {self.user.full_name()} has logged a mood level of {entry.level} out of 6 on {entry.date}.\n"
+            f"Please reach out to them as soon as possible.\n\n"
+            f"This is an automated TherapyLink notification. Please do not reply to this email."
+        )
+        return self.email_service.send(mhwp.email, subject, body)
+>>>>>>> Stashed changes

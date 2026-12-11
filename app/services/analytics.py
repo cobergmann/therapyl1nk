@@ -20,8 +20,6 @@ PHQ9_ITEM9_WEIGHT = 8
 LOW_STREAK_WEIGHT = 2
 LOW_STREAK_CAP_DAYS = 7
 TREND_DOWN_POINTS = 4
-MISSED_WEIGHT = 3
-MISSED_CAP = 3
 
 
 def _pandas():
@@ -92,17 +90,15 @@ def risk_parts(
     low_streak_days: int,
     mood_trend: str,
     phq9_item9: int | None,
-    missed_appointments: int,
 ) -> dict:
-    """The four weighted parts of a risk score, after the caps.
+    """The weighted parts of a risk score, after the cap.
 
-    Keys: item9, item9_points, streak_days, streak_points, trend, trend_points,
-    missed, missed_points. A missing PHQ-9 counts as item 9 of 0. Only a
-    downward trend has points. The streak and the missed count are capped.
+    Keys: item9, item9_points, streak_days, streak_points, trend, trend_points.
+    A missing PHQ-9 counts as item 9 of 0. Only a downward trend has points.
+    The streak is capped so it cannot grow without limit.
     """
     item = 0 if phq9_item9 is None else phq9_item9
     streak_days = min(max(low_streak_days, 0), LOW_STREAK_CAP_DAYS)
-    missed = min(max(missed_appointments, 0), MISSED_CAP)
     return {
         "item9": item,
         "item9_points": item * PHQ9_ITEM9_WEIGHT,
@@ -110,8 +106,6 @@ def risk_parts(
         "streak_points": streak_days * LOW_STREAK_WEIGHT,
         "trend": mood_trend,
         "trend_points": TREND_DOWN_POINTS if mood_trend == "down" else 0,
-        "missed": missed,
-        "missed_points": missed * MISSED_WEIGHT,
     }
 
 
@@ -119,21 +113,15 @@ def risk_score(
     low_streak_days: int,
     mood_trend: str,
     phq9_item9: int | None,
-    missed_appointments: int,
 ) -> int:
     """Points for who to look at first. Higher means sooner.
 
     `phq9_item9` is the latest PHQ-9 answer 9, or None when none is saved.
-    None counts as 0. Only a downward trend adds points. The streak and the
-    missed-appointment count are capped so one signal cannot grow without limit.
+    None counts as 0. Only a downward trend adds points. The streak is capped
+    so it cannot grow without limit.
     """
-    parts = risk_parts(low_streak_days, mood_trend, phq9_item9, missed_appointments)
-    return (
-        parts["item9_points"]
-        + parts["streak_points"]
-        + parts["trend_points"]
-        + parts["missed_points"]
-    )
+    parts = risk_parts(low_streak_days, mood_trend, phq9_item9)
+    return parts["item9_points"] + parts["streak_points"] + parts["trend_points"]
 
 
 def format_risk_weights() -> str:
@@ -143,9 +131,8 @@ def format_risk_weights() -> str:
         f"score = PHQ-9 item 9 x {PHQ9_ITEM9_WEIGHT}\n"
         f"      + low-mood streak x {LOW_STREAK_WEIGHT}, at most {LOW_STREAK_CAP_DAYS} days\n"
         f"      + {TREND_DOWN_POINTS} when the 7-day mood trend is down\n"
-        f"      + missed appointments x {MISSED_WEIGHT}, at most {MISSED_CAP}\n"
         "PHQ-9 item 9 is the latest answer, from 0 to 3. No PHQ-9 yet counts as 0.\n"
-        "A missed appointment is a past booking cancelled by the patient.\n"
+        "A low mood is level 3 (Low) or below.\n"
         "An upward or flat trend adds nothing, so it cannot cancel the other points.\n"
         "For information only, not a diagnosis."
     )
@@ -226,14 +213,13 @@ class AnalyticsService(BaseService):
         """Return one dashboard row for this patient.
 
         Keys: patient_id, name, last_mood, avg7, avg30, low_streak,
-        longest_streak, trend, next_appointment, phq9_item9,
-        missed_appointments, risk_score. last_mood is a MoodEntry or None.
-        avg7 and avg30 are None when the patient has no moods. low_streak
-        counts back from the latest day. longest_streak is the longest run
-        in the history. next_appointment is a saved appointment dictionary,
+        longest_streak, trend, next_appointment, phq9_item9, risk_score.
+        last_mood is a MoodEntry or None. avg7 and avg30 are None when the
+        patient has no moods. low_streak counts back from the latest day while
+        the mood is level 3 (Low) or below. longest_streak is the longest such
+        run in the history. next_appointment is a saved appointment dictionary,
         or None. phq9_item9 is the latest PHQ-9 answer 9, or None.
-        missed_appointments counts past bookings this patient cancelled.
-        risk_score is risk_score() of those inputs.
+        risk_score is risk_score() of the streak, trend and item 9.
         """
         record = self.repo.get("users", patient_id)
         name = ""
@@ -252,7 +238,6 @@ class AnalyticsService(BaseService):
             "trend": "flat",
             "next_appointment": self._next_appointment(patient_id),
             "phq9_item9": self._latest_phq9_item9(patient_id),
-            "missed_appointments": self._missed_appointments(patient_id),
         }
         if moods:
             frame = mood_frame(moods)
@@ -266,7 +251,6 @@ class AnalyticsService(BaseService):
             summary["low_streak"],
             summary["trend"],
             summary["phq9_item9"],
-            summary["missed_appointments"],
         )
         return summary
 
@@ -417,26 +401,6 @@ class AnalyticsService(BaseService):
         if latest is None:
             return None
         return latest.answers[8]
-
-    def _missed_appointments(self, patient_id: int) -> int:
-        """Past appointments this patient cancelled.
-
-        A practitioner cancellation is not a miss. A cancellation whose start
-        is still in the future is not a miss. A past confirmed appointment is
-        not a miss: attendance is not recorded.
-        """
-        count = 0
-        now = datetime.now()
-        for appointment in self.repo.find("appointments", patient_id=patient_id):
-            if appointment.get("status") != "CANCELLED":
-                continue
-            if appointment.get("cancelled_by") != patient_id:
-                continue
-            start = _parse_datetime(appointment.get("start"))
-            if start is None or start >= now:
-                continue
-            count += 1
-        return count
 
     def _next_appointment(self, patient_id: int) -> dict | None:
         """The earliest future appointment that has not been cancelled."""

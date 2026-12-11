@@ -405,3 +405,70 @@ class TestBooking(unittest.TestCase):
 
         saved = self.repo.get("appointments", appointment.id)
         self.assertEqual(saved["status"], "REQUESTED")
+
+    def test_calendar_preserves_past_confirmed_appointment(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        patient_booking = BookingService(self.repo, patient)
+
+        appointment = patient_booking.request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        mhwp = AuthService(self.repo).login("mhwp1", "")
+        mhwp_booking = BookingService(self.repo, mhwp)
+        mhwp_booking.confirm(appointment.id)
+
+        with patch("app.services.booking.datetime", wraps=datetime) as mock_datetime:
+            mock_datetime.now.return_value = self.monday + timedelta(hours=1)
+
+            slots = mhwp_booking.week_slots(
+                mhwp.user.id, self.monday.date()
+            )
+
+        slot = next(s for s in slots if s.start == self.monday)
+
+        self.assertEqual(slot.status, "confirmed")
+        self.assertEqual(slot.appointment_id, appointment.id)
+
+    def test_calendar_preserves_past_requested_appointment(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, patient)
+
+        appointment = booking.request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        with patch("app.services.booking.datetime", wraps=datetime) as mock_datetime:
+            mock_datetime.now.return_value = self.monday + timedelta(hours=1)
+
+            slots = booking.week_slots(
+                patient.user.mhwp_id, self.monday.date()
+            )
+
+        slot = next(s for s in slots if s.start == self.monday)
+
+        self.assertEqual(slot.status, "requested")
+        self.assertEqual(slot.appointment_id, appointment.id)
+        self.assertTrue(slot.mine)
+
+    def test_calendar_marks_past_cancelled_slot_as_past(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        booking = BookingService(self.repo, patient)
+
+        appointment = booking.request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        booking.cancel(appointment.id)
+
+        with patch("app.services.booking.datetime", wraps=datetime) as mock_datetime:
+            mock_datetime.now.return_value = self.monday + timedelta(hours=1)
+
+            slots = booking.week_slots(
+                patient.user.mhwp_id, self.monday.date()
+            )
+
+        slot = next(s for s in slots if s.start == self.monday)
+
+        self.assertEqual(slot.status, "past")
+        self.assertIsNone(slot.appointment_id)

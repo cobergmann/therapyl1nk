@@ -66,7 +66,7 @@ class BookingService(BaseService):
 
                 for appointment in appointments:
                     appointment_start = datetime_from_str(appointment["start"])
-                    if appointment_start == slot_start and status != "past":
+                    if appointment_start == slot_start:
                         if appointment["status"] == "REQUESTED":
                             status = "requested"
                             appointment_id = appointment["id"]

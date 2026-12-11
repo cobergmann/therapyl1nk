@@ -62,7 +62,10 @@ def allocate_action(s: Services):
             return
     selected_mhwp_index = ask_choice(
         f"Allocate {selected_patient.first_name} {selected_patient.last_name} to? [1-{len(mhwps)}, 0 to go back]: ",
-        [f"{mhwp.username}    Dr {mhwp.first_name} {mhwp.last_name}" for mhwp in mhwps],
+        [
+            f"{mhwp.username}    Dr {mhwp.first_name} {mhwp.last_name} {'(disabled)' if mhwp.is_disabled else ''}"
+            for mhwp in mhwps
+        ],
     )
     selected_mhwp = mhwps[selected_mhwp_index]
     s.admin.allocate(selected_patient.id, selected_mhwp.id)
@@ -162,12 +165,18 @@ def audit_log_action(s: Services) -> None:
     print("\nAUDIT LOG (newest first)")
     page_size = 20
     for start in range(0, len(entries), page_size):
-        for entry in entries[start:start + page_size]:
+        for entry in entries[start : start + page_size]:
             try:
                 # Also accept UTC timestamps saved by the earlier audit implementation.
-                timestamp = human(datetime.fromisoformat(entry["timestamp"]).astimezone())
+                timestamp = human(
+                    datetime.fromisoformat(entry["timestamp"]).astimezone()
+                )
             except ValueError as error:
-                raise errors.DataFileError("The audit log contains an invalid timestamp.") from error
+                raise errors.DataFileError(
+                    "The audit log contains an invalid timestamp."
+                ) from error
             print(f"{timestamp} | {entry['actor']} | {entry['description']}")
-        if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
+        if start + page_size < len(entries) and not ask_yes_no(
+            "Show older entries? [y/N]: "
+        ):
             return

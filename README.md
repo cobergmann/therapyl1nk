@@ -55,8 +55,8 @@ Allocated demo patients `patient1` to `patient7` start with 30 days of mood entr
 
 ## Appointment email setup
 
-The booking service sends email notifications to both the patient and MHWP when
-an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
+The booking service emails the MHWP when a patient requests an appointment. It emails
+both parties when an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 
 1. Copy `config.example.json` to `config.json` in the project folder.
 2. Set `host` to `smtp.gmail.com`, `port` to `587`, `username` and `from_email`
@@ -140,6 +140,8 @@ The administrator's Summary lists the number of patients and MHWPs, unallocated 
 ## Audit log
 
 Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the local time, the account responsible, and what changed. Demo data creation is excluded from the log.
+
+Account deletions appear as one line with a count of related changes. The audit file keeps each underlying entry.
 
 The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
 

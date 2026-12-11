@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from app.storage.repository import Repository
@@ -31,7 +32,7 @@ class TestBooking(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
 
-        self.repo = Repository(self.temp_dir.name)
+        self.repo = Repository(Path(self.temp_dir.name) / "data")
         create_demo_data(self.repo)
 
         appointment = Appointment(

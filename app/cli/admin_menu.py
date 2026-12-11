@@ -21,6 +21,7 @@ from app.cli.prompts import (
     ask_specialisation,
 )
 
+from app.storage.audit import summarise_account_deletions
 from app.utils.constants import MAX_LEN_SPECIALISATION
 from app.utils.dates import human
 
@@ -156,7 +157,7 @@ def delete_action(s: Services):
 
 
 def audit_log_action(s: Services) -> None:
-    entries = s.admin.audit_history()
+    entries = summarise_account_deletions(s.admin.audit_history())
     if not entries:
         info("No audit entries yet.")
         return

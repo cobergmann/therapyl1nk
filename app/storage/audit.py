@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
+
 from app.utils.dates import now_str
 
 
@@ -64,6 +66,34 @@ def deleted_account_username(entry: dict) -> str:
     if label.endswith(")") and " (" in label:
         return label.rsplit(" (", 1)[1][:-1]
     return label
+
+
+def summarise_account_deletions(entries: list[dict]) -> list[dict]:
+    """Show completed account deletions on one line in the audit menu."""
+    completed = {}
+    related = defaultdict(Counter)
+    for entry in entries:
+        group = entry.get("cascade_id")
+        if not group:
+            continue
+        collection = entry["collection"]
+        if collection == "users" and entry["operation"] == "delete":
+            completed[group] = entry["id"]
+        else:
+            label = "allocations cleared" if collection == "users" else collection.replace("_", " ")
+            related[group][label] += 1
+
+    visible = []
+    for entry in entries:
+        group = entry.get("cascade_id")
+        if group in completed:
+            if entry["id"] != completed[group]:
+                continue
+            if group in related:
+                counts = ", ".join(f"{label} {count}" for label, count in related[group].items())
+                entry = {**entry, "description": f"{entry['description']} (related changes: {counts})"}
+        visible.append(entry)
+    return visible
 
 
 def describe_change(

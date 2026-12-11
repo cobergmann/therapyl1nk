@@ -2,40 +2,37 @@
 
 from __future__ import annotations
 from typing import TYPE_CHECKING
-from app.cli.prompts import Back, ask_int, fail, info, pause, print_menu, ask_multiline, ok, ask_choice
+from app.cli.prompts import (
+    Back,
+    ask_int,
+    fail,
+    info,
+    pause,
+    print_menu,
+    ask_multiline,
+    ok,
+    ask_choice,
+    menu_loop,
+)
 from app.utils.constants import SAFETY_PLAN_STEPS
-from app.utils.errors import AppError
 
 if TYPE_CHECKING:
     from app.cli.app import Services
 
+
 def run(s: Services) -> None:
     """Show safety plan until user chooses to go back."""
-    while True:
-        print_menu("My Safety Plan", {
-            1: "View Safety Plan",
-            2: "Edit Safety Plan",
-            3: "Remove an item",
-            0: "Back"
-        })
-        try:
-            choice = ask_int("Choose [0-3]: ", 0, 3)
-        except Back:
-            return
-        if choice == 0:
-            return
+    menu_loop(
+        "SAFETY PLAN",
+        {
+            1: ("View your safety plan", _view_plan),
+            2: ("Edit your safety plan", _edit_plan),
+            3: ("Remove an item from your safety plan", _remove_item),
+            0: ("Back", None),
+        },
+        s,
+    )
 
-        try:
-            if choice == 1:
-                _view_plan(s)
-            elif choice == 2:
-                _edit_plan(s)
-            elif choice == 3:
-                _remove_item(s)
-        except Back:
-            continue
-        except AppError as error:
-            fail(str(error))
 
 def _view_plan(s: Services) -> None:
     """Print each step's title and the patient's items under it."""
@@ -47,7 +44,7 @@ def _view_plan(s: Services) -> None:
         key = step[0]
         title = step[1]
         items = plan.steps.get(key, [])
-        print(f"\n{title}:")
+        print(f"\n{title}")
         if not items:
             print("  (no items)")
         else:
@@ -56,6 +53,7 @@ def _view_plan(s: Services) -> None:
                 print(f"  {number}. {item}")
                 number = number + 1
     pause()
+
 
 def _edit_plan(s: Services) -> None:
     """Ask the patient for items for each step, then save the plan."""
@@ -79,17 +77,17 @@ def _edit_plan(s: Services) -> None:
 
         try:
             text = ask_multiline(
-            "One item per line. Finish with an empty line. "
-            "Leave it empty to keep what you have, or type - to clear it."
+                "One item per line. Finish with an empty line.\n"
+                "Leave it empty to keep what you have, or type - to clear it."
             )
             if text.strip() == "-":
                 items = []
             else:
                 items = text.splitlines()
         except Back:
-                items = old_items
+            items = old_items
         steps[key] = items
-       
+
     s.safety.save_plan(steps)
     ok("Safety plan saved.")
 
@@ -105,18 +103,14 @@ def _remove_item(s: Services) -> None:
     for step in SAFETY_PLAN_STEPS:
         titles.append(step[1])
     step_index = ask_choice(
-        "Which step to remove an item from? [0 to go back]: ",
-        titles
+        "Which step to remove an item from? [0 to go back]: ", titles
     )
     key = SAFETY_PLAN_STEPS[step_index][0]
     items = plan.steps.get(key, [])
     if not items:
         info("This step has no items.")
         return
-    item_index = ask_choice(
-        "Which item do you want to remove? [0 to go back]: ",
-        items
-    )
+    item_index = ask_choice("Which item do you want to remove? [0 to go back]: ", items)
     removed_item = items.pop(item_index)
     plan.steps[key] = items
     s.safety.save_plan(plan.steps)

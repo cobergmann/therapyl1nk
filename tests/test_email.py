@@ -5,7 +5,6 @@ from unittest.mock import patch
 from app.models.appointment import Appointment
 from app.models.user import MHWP, Patient
 from app.services.email import EmailService
-from app.storage.repository import Repository
 from app.utils.errors import DataFileError
 from tests.base import RepoTestCase
 

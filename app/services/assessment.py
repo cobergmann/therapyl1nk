@@ -192,7 +192,7 @@ class AssessmentService(BaseService):
             band=band,
             taken_at=now_str(),
         )
-        assessment.id = self.repo.add("assessments", assessment.to_dict())
+        assessment.id = self.repo.add("assessments", assessment.to_dict(), actor=self.user)
         return assessment
 
     def history(

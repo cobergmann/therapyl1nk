@@ -73,7 +73,7 @@ class TestCalendarView(unittest.TestCase):
         with patch("builtins.input", side_effect=[
             self.week.strftime("%d.%m.%Y"), "10"
         ]):
-            selected = pick_slot(self.get_slots(), self.week)
+            selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start, start)
         self.assertEqual(selected.status, "free")
@@ -87,7 +87,7 @@ class TestCalendarView(unittest.TestCase):
             valid_date, "10"
         ]):
             with redirect_stdout(io.StringIO()):
-                selected = pick_slot(self.get_slots(), self.week)
+                selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start.hour, 10)
 
@@ -103,7 +103,7 @@ class TestCalendarView(unittest.TestCase):
             valid_date, "10"
         ]):
             with redirect_stdout(io.StringIO()):
-                selected = pick_slot(self.get_slots(), self.week)
+                selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start.date(), self.week)
 
@@ -137,10 +137,27 @@ class TestCalendarView(unittest.TestCase):
             valid_date, "10"
         ]):
             with redirect_stdout(io.StringIO()):
-                selected = pick_slot(self.get_slots(), self.week)
+                selected = pick_slot(self.get_slots())
 
         self.assertEqual(selected.start.hour, 10)
 
+    def test_back_during_hour_selection(self):
+        valid_date = self.week.strftime("%d.%m.%Y")
+
+        for command in ("Q", "q", "0"):
+            with self.subTest(command=command):
+                with patch(
+                    "builtins.input",
+                    side_effect=[valid_date, command],
+                ):
+                    with redirect_stdout(io.StringIO()):
+                        result = show_week(
+                            self.booking,
+                            self.mhwp_id,
+                            self.week,
+                        )
+
+                self.assertIsNone(result)
 
 if __name__ == "__main__":
     unittest.main()

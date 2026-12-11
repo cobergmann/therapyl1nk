@@ -9,6 +9,10 @@ from tests.base import RepoTestCase
 class BookingNotificationTests(RepoTestCase):
     def setUp(self):
         super().setUp()
+
+        # clear seeded appointments to keep tests isolated
+        self.repo._save("appointments", [])
+
         self.email = EmailService(
             self.repo,
             Path(self.tmp.name) / "config.json",
@@ -53,6 +57,10 @@ class BookingNotificationTests(RepoTestCase):
         self.assertEqual([entry["status"] for entry in logs], ["outbox", "outbox"])
         self.assertEqual(
             self.mhwp_booking.last_notification_statuses, ["outbox", "outbox"]
+        )
+        self.assertEqual(
+            [entry["actor"] for entry in self.repo.get_all("audit_log")[-3:]],
+            ["Ben Jones (mhwp1)"] * 3,
         )
 
     def test_cancellation_by_patient_notifies_both_parties(self):

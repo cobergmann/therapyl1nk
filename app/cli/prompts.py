@@ -3,14 +3,13 @@
 from datetime import date
 from typing import Any
 
-from app.utils.errors import ValidationError
+from app.utils.errors import AppError, ValidationError
 from app.utils.validators import (
     validate_name,
     validate_email,
     validate_text,
     validate_int,
     validate_date,
-    validate_conditions,
 )
 from app.utils.constants import CONDITIONS, MAX_LEN_SPECIALISATION
 
@@ -49,8 +48,13 @@ def ask_email(prompt: str, optional: bool = False) -> str | None:
     return ask(prompt, validate_email, optional)
 
 
-def ask_conditions(prompt: str, optional: bool = False) -> list[str] | None:
-    options = CONDITIONS + ["(none)"]  # added for overwriting
+def ask_conditions(
+    prompt: str,
+    optional: bool = False,
+    *,
+    allow_clear: bool = True,
+) -> list[str] | None:
+    options = CONDITIONS + ["(none)"] if allow_clear else CONDITIONS
     _print_options(options)
     return ask(prompt, lambda raw: _conditions_from_raw(raw, options), optional)
 
@@ -164,6 +168,29 @@ def print_menu(title: str, options: dict[int, str]) -> None:
     for i, option in options.items():
         print(f"    {i} {option}")
 
+def menu_loop(title: str, actions: dict, *args, before=None) -> None:
+    """Show a numbered menu repeatedly until user picks 0/presses Back."""
+    low, high = min(actions), max(actions)
+    while True:
+        if before is not None:
+            try:
+                before()
+            except AppError as error:
+                fail(str(error))
+                return
+        print_menu(title, {number: label for number, (label,_handler) in actions.items()})
+        try:
+            choice = ask_int(f"Choose [{low}-{high}]: ", low, high)
+        except Back:
+            return
+        if choice == 0:
+            return
+        try:
+            actions[choice][1](*args)
+        except Back:
+            continue
+        except AppError as error:
+            fail(str(error))
 
 def ok(msg: str) -> None:
     print(f"[ok] {msg}")

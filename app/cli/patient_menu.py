@@ -124,9 +124,9 @@ def profile_action(s: Services) -> None:
     print(f"Emergency contact email: {user.emergency_email}")
 
     if mhwp is None:
-        print("Your MHWP:                not allocated yet")
+        print("Your MHWP:               not allocated yet")
     else:
-        print(f"Your MHWP:               Dr {mhwp.first_name} {mhwp.last_name}")
+        print(f"Your MHWP:                Dr {mhwp.first_name} {mhwp.last_name}")
 
     if not ask_yes_no("Edit your profile? (y/N): "):
         return

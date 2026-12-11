@@ -50,13 +50,18 @@ raises `PermissionDenied` unless `session.user` is an administrator.
 | --------------------------------- | ---------------------------------------- |
 | `list_patients()`                 | List of `Patient` objects, surname order |
 | `list_mhwps()`                    | List of `MHWP` objects, surname order    |
+| `list_users()`                    | Patients and MHWPs, surname order        |
 | `allocate(patient_id, mhwp_id)`   | Updated `Patient`                        |
 | `edit_user(user_id, **fields)`    | Updated `User`                           |
 | `set_disabled(user_id, disabled)` | Updated `User`                           |
 | `delete_user(user_id)`            | `None`                                   |
 
-Both listings include disabled users, because the administrator needs them in
-order to re-enable an account. `allocate` raises `NotFound` when either ID is
+All three listings include disabled users, because the administrator needs
+them in order to re-enable an account. `list_users` merges the other two and
+sorts the result, so the menus that pick any user — edit, enable or disable,
+and delete — offer one alphabetical list rather than every patient followed by
+every MHWP. All three sort on the surname alone, so users who share a surname
+keep the order they were added in. `allocate` raises `NotFound` when either ID is
 unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
 patient is refused rather than silently accepted. Allocating a patient to the
 MHWP they already have changes nothing: the unchanged `Patient` is returned

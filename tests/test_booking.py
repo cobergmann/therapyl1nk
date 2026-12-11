@@ -405,3 +405,35 @@ class TestBooking(unittest.TestCase):
 
         saved = self.repo.get("appointments", appointment.id)
         self.assertEqual(saved["status"], "REQUESTED")
+
+    def test_admin_can_cancel_any_appointment(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        appointment = BookingService(self.repo, patient).request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        admin = AuthService(self.repo).login("admin", "")
+        cancelled = BookingService(self.repo, admin).cancel(
+            appointment.id, "The patient has been reallocated"
+        )
+
+        self.assertEqual(cancelled.status, "CANCELLED")
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["cancelled_by"], admin.user.id)
+        self.assertEqual(saved["reason"], "The patient has been reallocated")
+
+    def test_wrong_mhwp_cannot_cancel(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        appointment = BookingService(self.repo, patient).request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        wrong = AuthService(self.repo).login("mhwp2", "")
+        wrong_booking = BookingService(self.repo, wrong)
+
+        with self.assertRaises(PermissionDenied):
+            wrong_booking.cancel(appointment.id)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["status"], "REQUESTED")

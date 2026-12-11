@@ -334,6 +334,24 @@ class TestMhwpMenu(RepoTestCase):
             run(session, services)
         return output.getvalue()
 
+    def test_disabled_mhwp_is_warned_when_menu_opens(self):
+        session = self.login("mhwp1")
+        session.user.is_disabled = True
+        services = cli_app.build_services(self.repo, session)
+        services.analytics = None
+        output = io.StringIO()
+
+        with (
+            mock.patch("builtins.input", side_effect=["0"]),
+            redirect_stdout(output),
+        ):
+            run(session, services)
+
+        self.assertIn(
+            "Your account is disabled. You cannot change anything.",
+            output.getvalue(),
+        )
+
     def test_dashboard_option_shows_patients_and_a_chart(self):
         # "" answers the pause() after the chart is saved
         text = self._run(["4", "1", "", "0"])

@@ -177,12 +177,15 @@ class BookingService(BaseService):
         if appointment_data is None:
             raise NotFound("Appointment not found.")
 
-        if self.user is None or self.user.role not in ["patient", "mhwp"]:
-            raise PermissionDenied("Only patients or MHWPs can cancel appointments.")
+        if self.user is None or self.user.role not in ["patient", "mhwp", "admin"]:
+            raise PermissionDenied(
+                "Only patients, MHWPs or admins can cancel appointments."
+            )
 
         if (
             appointment_data["mhwp_id"] != self.user.id
             and appointment_data["patient_id"] != self.user.id
+            and self.user.role != "admin"
         ):
             raise PermissionDenied("You can only cancel appointments belonging to you.")
 

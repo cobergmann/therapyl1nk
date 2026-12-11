@@ -1,5 +1,8 @@
 import io
 from contextlib import redirect_stdout
+from email import message_from_bytes
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from app.cli.assessment_menu import run as run_assessment_menu
@@ -10,7 +13,10 @@ from app.services.assessment import (
     reliable_changes,
     score,
 )
+from app.services.email import EmailService
 from app.services.mhwp import MHWPService
+from app.services.patient import PatientService
+from app.utils.constants import CRISIS_TEXT
 from app.utils.errors import DataFileError, PermissionDenied, ValidationError
 from tests.base import RepoTestCase
 
@@ -200,9 +206,66 @@ class AssessmentServiceTests(RepoTestCase):
 
 
 class AssessmentMenuTests(RepoTestCase):
+    def _services(self, session):
+        email_service = EmailService(
+            self.repo,
+            Path(self.tmp.name) / "config.json",
+            Path(self.tmp.name) / "outbox",
+        )
+        return SimpleNamespace(
+            assessment=AssessmentService(self.repo, session),
+            patient=PatientService(self.repo, session, email_service),
+        )
+
+    def test_disabled_patient_cannot_start_either_questionnaire(self):
+        session = self.login("patient1")
+        session.user.is_disabled = True
+        service = AssessmentService(self.repo, session)
+        output = io.StringIO()
+
+        with (
+            mock.patch("builtins.input", side_effect=["1", "2", "0"]),
+            redirect_stdout(output),
+        ):
+            run_assessment_menu(type("Services", (), {"assessment": service})())
+
+        displayed = output.getvalue()
+        self.assertEqual(
+            displayed.count("Your account is disabled. You cannot change anything."),
+            2,
+        )
+        self.assertNotIn(
+            load_questionnaires()["PHQ9"]["questions"][0], displayed
+        )
+        self.assertNotIn(
+            load_questionnaires()["GAD7"]["questions"][0], displayed
+        )
+        self.assertEqual(
+            self.repo.find("assessments", patient_id=session.user.id),
+            [],
+        )
+
+    def test_patient_can_go_back_and_change_an_answer(self):
+        session = self.login("patient1")
+        services = self._services(session)
+        output = io.StringIO()
+        responses = ["1", "1", "0", "2"] + ["2"] * 8 + ["0", "0"]
+
+        with (
+            mock.patch("builtins.input", side_effect=responses),
+            redirect_stdout(output),
+        ):
+            run_assessment_menu(services)
+
+        saved = self.repo.find("assessments", patient_id=session.user.id)
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["answers"], [1] * 9)
+        self.assertEqual(saved[0]["answers"][0], 1)
+        self.assertIn("Current answer: 1", output.getvalue())
+
     def test_patient_can_complete_questionnaire_and_view_result(self):
         session = self.login("patient1")
-        service = AssessmentService(self.repo, session)
+        services = self._services(session)
         output = io.StringIO()
         responses = ["1"] + ["2"] * 9 + ["0"]
 
@@ -210,7 +273,7 @@ class AssessmentMenuTests(RepoTestCase):
             mock.patch("builtins.input", side_effect=responses),
             redirect_stdout(output),
         ):
-            run_assessment_menu(type("Services", (), {"assessment": service})())
+            run_assessment_menu(services)
 
         saved = self.repo.find("assessments", patient_id=session.user.id)
         self.assertEqual(len(saved), 1)
@@ -218,12 +281,68 @@ class AssessmentMenuTests(RepoTestCase):
         self.assertEqual(saved[0]["band"], "mild")
         self.assertIn("Score: 9 (mild)", output.getvalue())
         self.assertIn("not a diagnosis", output.getvalue().lower())
+        self.assertIn(CRISIS_TEXT, output.getvalue())
+        self.assertIn("MHWP could not be notified", output.getvalue())
         self.assertTrue(
             all(
                 question in output.getvalue()
                 for question in load_questionnaires()["PHQ9"]["questions"]
             )
         )
+
+    def test_phq9_question_nine_responses_two_to_four_show_crisis_and_alert_mhwp(self):
+        session = self.login("patient1")
+        services = self._services(session)
+
+        for response in (2, 3, 4):
+            output = io.StringIO()
+            responses = ["1"] + ["1"] * 8 + [str(response), "0", "0"]
+
+            with (
+                mock.patch("builtins.input", side_effect=responses),
+                redirect_stdout(output),
+            ):
+                run_assessment_menu(services)
+
+            self.assertIn(CRISIS_TEXT, output.getvalue())
+            self.assertIn("MHWP could not be notified", output.getvalue())
+
+        email_log = self.repo.get_all("email_log")
+        self.assertEqual(len(email_log), 3)
+        self.assertTrue(
+            all(entry["to"] == "ben.jones@example.com" for entry in email_log)
+        )
+        messages = [
+            " ".join(
+                message_from_bytes(message.read_bytes())
+                .get_payload(decode=True)
+                .decode("utf-8")
+                .split()
+            )
+            for message in (Path(self.tmp.name) / "outbox").glob("email-*.eml")
+        ]
+        for response in (2, 3, 4):
+            self.assertTrue(
+                any(
+                    f"response of {response} out of 4 to question 9" in message
+                    for message in messages
+                )
+            )
+
+    def test_phq9_question_nine_response_one_does_not_trigger_crisis_alert(self):
+        session = self.login("patient1")
+        services = self._services(session)
+        output = io.StringIO()
+        responses = ["1"] + ["1"] * 9 + ["0", "0"]
+
+        with (
+            mock.patch("builtins.input", side_effect=responses),
+            redirect_stdout(output),
+        ):
+            run_assessment_menu(services)
+
+        self.assertNotIn(CRISIS_TEXT, output.getvalue())
+        self.assertEqual(self.repo.get_all("email_log"), [])
 
     def test_patient_can_view_assessment_history(self):
         session = self.login("patient1")

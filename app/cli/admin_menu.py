@@ -51,7 +51,7 @@ def allocate_action(s: Services):
     selected_patient_index = ask_choice(
         f"Which patient? [1-{len(patients)}, 0 to go back]: ",
         [
-            f"{patient.username} {patient.first_name} {patient.last_name}    ->  {mhwp_names.get(patient.mhwp_id,'(unallocated)')}"
+            f"{patient.first_name} {patient.last_name} | {patient.username} -> {mhwp_names.get(patient.mhwp_id,'(unallocated)')}"
             for patient in patients
         ],
     )
@@ -62,9 +62,25 @@ def allocate_action(s: Services):
             return
     selected_mhwp_index = ask_choice(
         f"Allocate {selected_patient.first_name} {selected_patient.last_name} to? [1-{len(mhwps)}, 0 to go back]: ",
-        [f"{mhwp.username}    Dr {mhwp.first_name} {mhwp.last_name}" for mhwp in mhwps],
+        [
+            f"{mhwp.username} Dr {mhwp.first_name} {mhwp.last_name} {'(disabled)' if mhwp.is_disabled else ''}"
+            for mhwp in mhwps
+        ],
     )
     selected_mhwp = mhwps[selected_mhwp_index]
+    if selected_patient.mhwp_id:  # patient has mhwp already
+        if selected_patient.mhwp_id == selected_mhwp.id:
+            info(
+                f"{selected_patient.first_name} {selected_patient.last_name} is already assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
+            )
+            return
+        warn(
+            "Appointments with the patient's previous MHWP will be cancelled and cannot be recovered."
+        )
+        if not ask_yes_no(
+            f"Reallocate {selected_patient.first_name} {selected_patient.last_name}? [y/N]: "
+        ):
+            return
     s.admin.allocate(selected_patient.id, selected_mhwp.id)
     ok(
         f"{selected_patient.first_name} {selected_patient.last_name} is now assigned to Dr {selected_mhwp.first_name} {selected_mhwp.last_name}."
@@ -91,10 +107,13 @@ def edit_user_action(s: Services):
             ),
         ],
     }
-    all_users = s.admin.list_patients() + s.admin.list_mhwps()
+    all_users = s.admin.list_users()
     selected_user_index = ask_choice(
         f"Which user? [1-{len(all_users)}, 0 to go back]: ",
-        [f"{user.first_name} {user.last_name}, {user.role}" for user in all_users],
+        [
+            f"{user.first_name} {user.last_name} | {user.username} ({user.role})"
+            for user in all_users
+        ],
     )
     selected_user = all_users[selected_user_index].to_dict()
     print(f"Editing {selected_user['first_name']} {selected_user['last_name']}")
@@ -118,15 +137,20 @@ def edit_user_action(s: Services):
 
 
 def set_disabled_action(s: Services):
-    all_users = s.admin.list_patients() + s.admin.list_mhwps()
+    all_users = s.admin.list_users()
     selected_user_index = ask_choice(
         f"Which user? [1-{len(all_users)}, 0 to go back]: ",
         [
-            f"{user.first_name} {user.last_name}, {user.role} [{'disabled' if user.is_disabled else 'enabled'}]"
+            f"{user.first_name} {user.last_name} | {user.username} ({user.role}) [{'disabled' if user.is_disabled else 'enabled'}]"
             for user in all_users
         ],
     )
     selected_user = all_users[selected_user_index].to_dict()
+    if not ask_yes_no(
+        f"Update access for {selected_user['first_name']} {selected_user['last_name']}? [y/N]: "
+    ):
+        info("No changes were made to the user.")
+        return
     s.admin.set_disabled(
         selected_user["id"], False if selected_user["is_disabled"] else True
     )
@@ -134,11 +158,11 @@ def set_disabled_action(s: Services):
 
 
 def delete_action(s: Services):
-    users = s.admin.list_patients() + s.admin.list_mhwps()
+    users = s.admin.list_users()
     selected_index = ask_choice(
         f"Which user? [1-{len(users)}, 0 to go back]: ",
         [
-            f"{user.username} {user.first_name} {user.last_name} ({user.role})"
+            f"{user.first_name} {user.last_name} | {user.username} ({user.role})"
             for user in users
         ],
     )
@@ -164,12 +188,18 @@ def audit_log_action(s: Services) -> None:
     print("\nAUDIT LOG (newest first)")
     page_size = 20
     for start in range(0, len(entries), page_size):
-        for entry in entries[start:start + page_size]:
+        for entry in entries[start : start + page_size]:
             try:
                 # Also accept UTC timestamps saved by the earlier audit implementation.
-                timestamp = human(datetime.fromisoformat(entry["timestamp"]).astimezone())
+                timestamp = human(
+                    datetime.fromisoformat(entry["timestamp"]).astimezone()
+                )
             except ValueError as error:
-                raise errors.DataFileError("The audit log contains an invalid timestamp.") from error
+                raise errors.DataFileError(
+                    "The audit log contains an invalid timestamp."
+                ) from error
             print(f"{timestamp} | {entry['actor']} | {entry['description']}")
-        if start + page_size < len(entries) and not ask_yes_no("Show older entries? [y/N]: "):
+        if start + page_size < len(entries) and not ask_yes_no(
+            "Show older entries? [y/N]: "
+        ):
             return

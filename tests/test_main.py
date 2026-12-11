@@ -9,6 +9,8 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import main
+from app.services.admin import AdminService
+from app.services.auth import AuthService
 from app.storage.repository import Repository
 from app.storage.seed import create_demo_data
 
@@ -108,13 +110,19 @@ class TestMain(unittest.TestCase):
         self.assertIn("Bye.", output)
 
     def test_admin_email_prompt_retries_and_enter_keeps_the_current_address(self):
+        session = AuthService(self.repo).login("admin", "")
+        users = AdminService(self.repo, session).list_users()
+        patient_choice = next(
+            str(number) for number, user in enumerate(users, start=1)
+            if user.username == "patient1"
+        )
         for retry, expected_email in (
             ("", "alice.smith@example.com"),
             ("alice.new@example.com", "alice.new@example.com"),
         ):
             with self.subTest(retry=retry):
                 answers = [
-                    "admin", "", "2", "7", "", "", "BEN.JONES@EXAMPLE.COM",
+                    "admin", "", "2", patient_choice, "", "", "BEN.JONES@EXAMPLE.COM",
                     retry, "", "", "0", "q",
                 ]
                 output = self.run_main([], answers)

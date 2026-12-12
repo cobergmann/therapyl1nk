@@ -3,12 +3,19 @@
 from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 import json
 import os
 
-from app.storage.audit import AUDIT_LOG, audit_entry, describe_change, user_label
-from app.utils.errors import DataFileError, NotFound, PermissionDenied
+from app.storage.audit import (
+    AUDIT_LOG,
+    audit_entry,
+    deleted_account_username,
+    describe_change,
+    user_label,
+)
+from app.utils.errors import AlreadyExists, DataFileError, NotFound, PermissionDenied
 
 if TYPE_CHECKING:
     from app.models.user import User
@@ -78,6 +85,8 @@ class Repository:
     ) -> int:
         """Give the record a new id (one more than the biggest id so far), save it, and return the new id."""
         records = self.get_all(collection)
+        if collection == "users":
+            _require_available_email(record.get("email"), records)
         new_id = 1
         for existing in records:
             if existing["id"] >= new_id:
@@ -92,6 +101,10 @@ class Repository:
         records = self.get_all(collection)
         for i in range(len(records)):
             if records[i]["id"] == record["id"]:
+                if collection == "users":
+                    _require_available_email(
+                        record.get("email"), records, user_id=record["id"]
+                    )
                 records[i] = record
                 self._save(collection, records, actor=actor)
                 return
@@ -115,23 +128,48 @@ class Repository:
                 return user
         return None
 
+    def require_available_email(self, email: str, *, user_id: int | None = None) -> None:
+        """Raise if an account email is taken, allowing a user to keep their own."""
+        _require_available_email(email, self.get_all("users"), user_id=user_id)
+
+    def used_usernames(self) -> set[str]:
+        """Return usernames in use or retained in the account deletion history."""
+        usernames = set()
+        for user in self.get_all("users"):
+            username = user.get("username")
+            if not isinstance(username, str):
+                raise DataFileError("A saved user record has no valid username.")
+            usernames.add(username.strip().lower())
+        for entry in self.find(AUDIT_LOG, operation="delete"):
+            if entry.get("collection") != "users":
+                continue
+            username = deleted_account_username(entry)
+            if username:
+                usernames.add(username.strip().lower())
+        return usernames
+
     def delete_user_and_records(self, user_id: int, *, actor: User | None = None) -> None:
         """Delete a user and their records, and unassign their patients if they are an MHWP."""
         user = self.get("users", user_id)
         if user is None:
             raise NotFound("That user no longer exists.")
+        cascade_id = uuid4().hex
         if user["role"] == "patient":
             for collection in ["appointments", "moods", "journals", "assessments", "safety_plans", "waiting_list"]:
                 kept = [r for r in self.get_all(collection) if r["patient_id"] != user_id]
-                self._save(collection, kept, actor=actor)
+                self._save(collection, kept, actor=actor, cascade_id=cascade_id)
         elif user["role"] == "mhwp":
             for collection in ["appointments", "waiting_list"]:
                 kept = [r for r in self.get_all(collection) if r["mhwp_id"] != user_id]
-                self._save(collection, kept, actor=actor)
-            for patient in self.find("users", role="patient", mhwp_id=user_id):
-                patient["mhwp_id"] = None
-                self.update("users", patient, actor=actor)
-        self.delete("users", user_id, actor=actor)
+                self._save(collection, kept, actor=actor, cascade_id=cascade_id)
+
+        users = self.get_all("users")
+        if user["role"] == "mhwp":
+            for patient in users:
+                if patient.get("role") == "patient" and patient.get("mhwp_id") == user_id:
+                    patient["mhwp_id"] = None
+        kept_users = [record for record in users if record["id"] != user_id]
+        self._save("users", kept_users, actor=actor, cascade_id=cascade_id)
 
     def delete_all(self) -> None:
         """Remove all saved collections, including the audit log."""
@@ -147,7 +185,13 @@ class Repository:
             raise DataFileError(f"Could not delete {collection}.json.") from error
 
     def _save(
-        self, collection: str, records: list[dict], *, actor: User | None = None, audit: bool = True
+        self,
+        collection: str,
+        records: list[dict],
+        *,
+        actor: User | None = None,
+        audit: bool = True,
+        cascade_id: str | None = None,
     ) -> None:
         """Save changed records and audit them, including bulk changes."""
         if collection == AUDIT_LOG:
@@ -175,7 +219,12 @@ class Repository:
             operation, description = describe_change(
                 collection, before.get(record_id), after.get(record_id), users
             )
-            entries.append(audit_entry(actor_label, operation, collection, record_id, description))
+            entry = audit_entry(actor_label, operation, collection, record_id, description)
+            if cascade_id is not None:
+                entry["cascade_id"] = cascade_id
+            if collection == "users" and operation == "delete":
+                entry["username"] = before[record_id].get("username")
+            entries.append(entry)
 
         audit_log = self.get_all(AUDIT_LOG)
         self._write(collection, records)
@@ -233,3 +282,19 @@ def _matches(record: dict, conditions: dict) -> bool:
         if field not in record or record[field] != conditions[field]:
             return False
     return True
+
+
+def _email_key(value: object) -> str:
+    """Normalise saved account emails for comparison."""
+    return value.strip().lower() if isinstance(value, str) else ""
+
+
+def _require_available_email(
+    email: object, users: list[dict], *, user_id: int | None = None
+) -> None:
+    wanted = _email_key(email)
+    if not wanted:
+        return
+    owners = [user["id"] for user in users if _email_key(user.get("email")) == wanted]
+    if owners and user_id not in owners:
+        raise AlreadyExists("This email address is already used by another account.")

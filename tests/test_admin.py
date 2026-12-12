@@ -1,7 +1,11 @@
 """P2: admin services."""
 
+from datetime import datetime, timedelta
+
 from tests.base import RepoTestCase
-from app.utils.errors import NotFound, PermissionDenied, ValidationError
+from app.models.appointment import Appointment
+from app.utils.dates import datetime_to_str
+from app.utils.errors import AlreadyExists, NotFound, PermissionDenied, ValidationError
 from app.services.admin import AdminService
 
 
@@ -39,10 +43,15 @@ class TestAllocate(AdminTestCase):
 
     def test_new_mhwp_is_updated(self):
         patient_id = self.repo.get_user_by_username("patient1")["id"]
-        mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        mhwp_id = self.repo.get_user_by_username("mhwp2")["id"]
         self.admin.allocate(patient_id, mhwp_id)
         new_mhwp_id = self.repo.get_user_by_username("patient1")["mhwp_id"]
         self.assertEqual(new_mhwp_id, mhwp_id)
+
+    def test_current_mhwp_is_not_reallocated(self):
+        patient = self.repo.get_user_by_username("patient1")
+        returned = self.admin.allocate(patient["id"], patient["mhwp_id"])
+        self.assertEqual(returned.mhwp_id, patient["mhwp_id"])
 
     def test_wrong_patient_id_is_rejected(self):
         mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
@@ -60,7 +69,102 @@ class TestAllocate(AdminTestCase):
                 self.assertRaises(NotFound, self.admin.allocate, bad, bad)
 
 
+class TestAllocateCancelsAppointments(AdminTestCase):
+    """Reallocating a patient cancels their appointments with the old MHWP."""
+
+    REASON = "The patient has been reallocated"
+
+    def setUp(self):
+        super().setUp()
+        self.patient_id = self.repo.get_user_by_username("patient1")["id"]
+        self.old_mhwp_id = self.repo.get_user_by_username("mhwp1")["id"]
+        self.new_mhwp_id = self.repo.get_user_by_username("mhwp2")["id"]
+
+    def add_appointment(self, mhwp_id, days_from_now, status="REQUESTED", **fields):
+        start = datetime.now() + timedelta(days=days_from_now)
+        appointment = Appointment(
+            patient_id=self.patient_id,
+            mhwp_id=mhwp_id,
+            start=datetime_to_str(start),
+            end=datetime_to_str(start + timedelta(hours=1)),
+            status=status,
+            **fields,
+        )
+        return self.repo.add("appointments", appointment.to_dict())
+
+    def test_future_appointments_with_the_old_mhwp_are_cancelled(self):
+        requested_id = self.add_appointment(self.old_mhwp_id, 7)
+        confirmed_id = self.add_appointment(self.old_mhwp_id, 8, status="CONFIRMED")
+
+        self.admin.allocate(self.patient_id, self.new_mhwp_id)
+
+        for appointment_id in [requested_id, confirmed_id]:
+            with self.subTest(appointment_id=appointment_id):
+                saved = self.repo.get("appointments", appointment_id)
+                self.assertEqual(saved["status"], "CANCELLED")
+                self.assertEqual(saved["reason"], self.REASON)
+                self.assertEqual(saved["cancelled_by"], self.admin.user.id)
+                self.assertIsNotNone(saved["cancelled_at"])
+
+    def test_past_appointment_is_not_cancelled(self):
+        appointment_id = self.add_appointment(self.old_mhwp_id, -7, status="CONFIRMED")
+
+        self.admin.allocate(self.patient_id, self.new_mhwp_id)
+
+        saved = self.repo.get("appointments", appointment_id)
+        self.assertEqual(saved["status"], "CONFIRMED")
+
+    def test_cancelled_appointment_is_not_cancelled_again(self):
+        appointment_id = self.add_appointment(
+            self.old_mhwp_id, 7, status="CANCELLED", reason="Double booked"
+        )
+
+        self.admin.allocate(self.patient_id, self.new_mhwp_id)
+
+        saved = self.repo.get("appointments", appointment_id)
+        self.assertEqual(saved["status"], "CANCELLED")
+        self.assertEqual(saved["reason"], "Double booked")
+
+    def test_appointment_with_another_mhwp_is_not_cancelled(self):
+        other_mhwp_id = self.repo.get_user_by_username("mhwp3")["id"]
+        appointment_id = self.add_appointment(other_mhwp_id, 7)
+
+        self.admin.allocate(self.patient_id, self.new_mhwp_id)
+
+        saved = self.repo.get("appointments", appointment_id)
+        self.assertEqual(saved["status"], "REQUESTED")
+
+    def test_appointments_are_kept_when_the_mhwp_is_unchanged(self):
+        appointment_id = self.add_appointment(self.old_mhwp_id, 7)
+
+        self.admin.allocate(self.patient_id, self.old_mhwp_id)
+
+        saved = self.repo.get("appointments", appointment_id)
+        self.assertEqual(saved["status"], "REQUESTED")
+
+    def test_wrong_mhwp_id_cancels_nothing(self):
+        appointment_id = self.add_appointment(self.old_mhwp_id, 7)
+
+        self.assertRaises(NotFound, self.admin.allocate, self.patient_id, 9999)
+
+        saved = self.repo.get("appointments", appointment_id)
+        self.assertEqual(saved["status"], "REQUESTED")
+        self.assertEqual(
+            self.repo.get("users", self.patient_id)["mhwp_id"], self.old_mhwp_id
+        )
+
+
 class TestEditUser(AdminTestCase):
+
+    def test_duplicate_email_rejects_the_whole_edit(self):
+        patient = self.repo.get_user_by_username("patient1")
+        with self.assertRaises(AlreadyExists):
+            self.admin.edit_user(patient["id"], first_name="Alicia", email=" BEN.JONES@EXAMPLE.COM ")
+        self.assertEqual(self.repo.get("users", patient["id"]), patient)
+
+        updated = self.admin.edit_user(patient["id"], first_name="Alicia", email=patient["email"].upper())
+        self.assertEqual(updated.first_name, "Alicia")
+        self.assertEqual(updated.email, patient["email"])
 
     def test_unknown_id_is_rejected(self):
         self.assertRaises(NotFound, self.admin.edit_user, 9999, name="Helga")

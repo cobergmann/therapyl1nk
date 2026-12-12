@@ -78,8 +78,12 @@ def _edit_plan(s: Services) -> None:
         try:
             text = ask_multiline(
                 "One item per line. Finish with an empty line.\n"
-                "Leave it empty to keep what you have, or type - to clear it."
+                "Leave it empty to keep what you have, type - to clear it, or type q to cancel."
             )
+            lines = text.lower().splitlines()
+            if "q" in lines:
+                info("Edit cancelled. No changes were made to your safety plan.")
+                return
             if text.strip() == "-":
                 items = []
             else:

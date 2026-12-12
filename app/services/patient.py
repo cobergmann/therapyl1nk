@@ -4,12 +4,13 @@ from typing import Optional
 
 from app.services.base import BaseService
 from app.services.email import EmailService
+from app.models.assessment import Assessment
 from app.models.journal import JournalEntry
 from app.models.mood import MoodEntry
 from app.models.user import MHWP, Patient, user_from_dict
 from app.utils.constants import DATE_FMT, CRISIS_TEXT, CRISIS_MOOD_THRESHOLD
 from app.utils.dates import date_from_str, now_str, today_str
-from app.utils.errors import AlreadyExists, NotFound, ValidationError
+from app.utils.errors import AlreadyExists, NotFound, PermissionDenied, ValidationError
 from app.utils.validators import validate_email, validate_int, validate_mood_level, validate_name, validate_text
 
 
@@ -199,4 +200,31 @@ class PatientService(BaseService): #PS inherits from BS, gives attrs: self.repo,
             f"Please reach out to them as soon as possible.\n\n"
             f"This is an automated TherapyLink notification. Please do not reply to this email."
         )
-        return self.email_service.send(mhwp.email, subject, body, actor=self.user)
+        return self.email_service.send(mhwp.email, subject, body)
+
+    def notify_mhwp_of_phq9_crisis(self, assessment: Assessment) -> Optional[str]:
+        """Notify the assigned MHWP about a PHQ-9 question 9 response of 2 or higher."""
+        self._require_active()
+        if assessment.patient_id != self.user.id:
+            raise PermissionDenied("You can only notify your own assigned MHWP.")
+        if assessment.kind != "PHQ9" or assessment.answers[8] < 1:
+            raise ValidationError(
+                "A PHQ-9 question 9 response of 2 or higher is required."
+            )
+
+        mhwp = self.my_mhwp()
+        if mhwp is None:
+            return None
+
+        response = assessment.answers[8] + 1
+        body = (
+            f"Dear {mhwp.full_name()},\n\n"
+            f"Patient {self.user.full_name()} completed a PHQ-9 with a response "
+            f"of {response} out of 4 to question 9 on "
+            f"{assessment.taken_at.replace('T', ' ')}.\n"
+            "Please reach out to them as soon as possible.\n\n"
+            "This is an automated TherapyLink notification. Please do not reply to this email."
+        )
+        return self.email_service.send(
+            mhwp.email, "TherapyLink: Patient Crisis Alert", body
+        )

@@ -10,6 +10,8 @@ def show_week(booking: BookingService, mhwp_id: int, week_start: date):
         calendar = render_week(slots, week_start)
         print(calendar)
         print("R = Requested | C = Confirmed | P = Past | - = Free")
+        if booking.user is not None and booking.user.role == "patient":
+            print("* = Your appointment")
         print()
 
 
@@ -44,9 +46,9 @@ def render_week(slots: list[Slot], week_start: date) -> str:
         if slot.status == "past":
             symbols.append("P")
         elif slot.status == "requested":
-            symbols.append("R")
+            symbols.append("R*" if slot.mine else "R")
         elif slot.status == "confirmed":
-            symbols.append("C")
+            symbols.append("C*" if slot.mine else "C")
         else:
             symbols.append("-")
 
@@ -56,13 +58,12 @@ def render_week(slots: list[Slot], week_start: date) -> str:
         calendar += f"{hour:02d}:00  "
 
         for _ in WORK_DAYS:
-            calendar += f"[ {symbols[x]} ]  "
+            calendar += f"[{symbols[x]:^3}]  "
             x += WORK_HOURS[1] - WORK_HOURS[0]
 
         calendar += "\n"
 
     return title + calendar
-
 
 
 def pick_slot(slots: list[Slot]):
@@ -79,10 +80,40 @@ def pick_slot(slots: list[Slot]):
         if user_date.upper() in ("N", "P", "Q", "0"):
             return user_date.upper()
 
+        # Validate the date before asking for an hour.
+        try:
+            selected_date = datetime.strptime(
+                user_date, "%d.%m.%Y"
+            ).date()
+        except ValueError:
+            print(
+                "Invalid date. Please enter a valid date "
+                "in DD.MM.YYYY format."
+            )
+            continue
+
+        if selected_date.weekday() not in WORK_DAYS:
+            print(
+                "Appointments can only be booked Monday to Friday."
+            )
+            continue
+
+        if not any(
+            slot.start.date() == selected_date for slot in slots
+        ):
+            print("This date is not in the displayed week.")
+            continue
+
+        if selected_date < date.today():
+            print("You cannot book an appointment in the past.")
+            continue
+
+        # Ask for the hour only after validating the date.
         try:
             user_hour = prompts.ask_text(
                 f"Enter appointment hour "
-                f"({WORK_HOURS[0]}-{WORK_HOURS[1] - 1}, Q or 0 to go back): "
+                f"({WORK_HOURS[0]}-{WORK_HOURS[1] - 1}, "
+                "Q or 0 to go back): "
             ).strip()
         except prompts.Back:
             return "Q"
@@ -91,19 +122,24 @@ def pick_slot(slots: list[Slot]):
             return "Q"
 
         try:
-            user_datetime = datetime.strptime(
-                user_date + " " + user_hour,
-                "%d.%m.%Y %H"
-            )
+            hour = int(user_hour)
         except ValueError:
-            print("Invalid date or hour. Please try again.")
+            print("Invalid hour. Please enter a whole number.")
             continue
 
-        if user_datetime.hour not in range(*WORK_HOURS):
+        if hour not in range(*WORK_HOURS):
             print(
                 f"Appointments must start between "
                 f"{WORK_HOURS[0]}:00 and {WORK_HOURS[1] - 1}:00."
             )
+            continue
+
+        user_datetime = datetime.combine(
+            selected_date, datetime.min.time()
+        ).replace(hour=hour)
+
+        if user_datetime <= datetime.now():
+            print("You cannot book an appointment in the past.")
             continue
 
         selected_slot = None
@@ -114,7 +150,7 @@ def pick_slot(slots: list[Slot]):
                 break
 
         if selected_slot is None:
-            print("This appointment is not in the displayed week. Try again.")
+            print("This appointment is not in the displayed week.")
             continue
 
         if selected_slot.status != "free":

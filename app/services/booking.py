@@ -66,7 +66,7 @@ class BookingService(BaseService):
 
                 for appointment in appointments:
                     appointment_start = datetime_from_str(appointment["start"])
-                    if appointment_start == slot_start and status != "past":
+                    if appointment_start == slot_start:
                         if appointment["status"] == "REQUESTED":
                             status = "requested"
                             appointment_id = appointment["id"]
@@ -132,6 +132,11 @@ class BookingService(BaseService):
         new_id = self.repo.add("appointments", appointment.to_dict(), actor=self.user)
 
         appointment.id = new_id
+        try:
+            self._notify(appointment, "requested")
+        except AppError as error:
+            self.last_notification_statuses = []
+            warn(f"Appointment request saved, but the MHWP could not be notified. {error}")
         return appointment
 
     def join_waiting_list(self) -> None:
@@ -177,12 +182,15 @@ class BookingService(BaseService):
         if appointment_data is None:
             raise NotFound("Appointment not found.")
 
-        if self.user is None or self.user.role not in ["patient", "mhwp"]:
-            raise PermissionDenied("Only patients or MHWPs can cancel appointments.")
+        if self.user is None or self.user.role not in ["patient", "mhwp", "admin"]:
+            raise PermissionDenied(
+                "Only patients, MHWPs or admins can cancel appointments."
+            )
 
         if (
             appointment_data["mhwp_id"] != self.user.id
             and appointment_data["patient_id"] != self.user.id
+            and self.user.role != "admin"
         ):
             raise PermissionDenied("You can only cancel appointments belonging to you.")
 

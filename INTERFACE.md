@@ -50,16 +50,31 @@ raises `PermissionDenied` unless `session.user` is an administrator.
 | --------------------------------- | ---------------------------------------- |
 | `list_patients()`                 | List of `Patient` objects, surname order |
 | `list_mhwps()`                    | List of `MHWP` objects, surname order    |
+| `list_users()`                    | Patients and MHWPs, surname order        |
 | `allocate(patient_id, mhwp_id)`   | Updated `Patient`                        |
 | `edit_user(user_id, **fields)`    | Updated `User`                           |
 | `set_disabled(user_id, disabled)` | Updated `User`                           |
 | `delete_user(user_id)`            | `None`                                   |
 
-Both listings include disabled users, because the administrator needs them in
-order to re-enable an account. `allocate` raises `NotFound` when either ID is
+All three listings include disabled users, because the administrator needs
+them in order to re-enable an account. `list_users` merges the other two and
+sorts the result, so the menus that pick any user — edit, enable or disable,
+and delete — offer one alphabetical list rather than every patient followed by
+every MHWP. All three sort on the surname alone, so users who share a surname
+keep the order they were added in. `allocate` raises `NotFound` when either ID is
 unknown or belongs to a user of the wrong role, so an MHWP's ID passed as the
-patient is refused rather than silently accepted. Reallocating a patient who
-already has an MHWP succeeds and returns normally; asking for confirmation
+patient is refused rather than silently accepted. Allocating a patient to the
+MHWP they already have changes nothing: the unchanged `Patient` is returned
+before the MHWP ID is looked at. A real reallocation first cancels the
+patient's `REQUESTED` and `CONFIRMED` appointments that are still to come with
+their previous MHWP, through `BookingService.cancel` with the reason `The
+patient has been reallocated`, so both parties are emailed and each freed slot
+is offered to the waiting list. Appointments in the past, appointments already
+cancelled, and appointments with any other MHWP are left alone. The
+cancellations run after both IDs have been validated, so an unknown MHWP ID
+cancels nothing. `BookingService.cancel` takes an administrator as the actor
+and allows them to cancel an appointment that is not their own, while patients
+and MHWPs are still held to their own appointments. Asking for confirmation
 belongs to the menu. The allocation is saved before the `Patient` is returned.
 Writes call `_require_active()`, so a disabled administrator is refused with
 `PermissionDenied`, while `list_patients` and `list_mhwps` do not call it and
@@ -178,6 +193,7 @@ that reads `config.json`, as `BookingService` does.
 | `my_mhwp()`                                                                         | Assigned `MHWP` or `None`          |
 | `crisis_check(level)`                                                               | `CRISIS_TEXT` or `None`            |
 | `notify_mhwp_of_crisis(entry)`                                                      | `"sent"`, `"outbox"` or `None`     |
+| `notify_mhwp_of_phq9_crisis(assessment)`                                            | `"sent"`, `"outbox"` or `None`     |
 
 `update_profile` requires an active patient, changes only provided fields, and
 validates supplied names and email addresses. It persists the changes and
@@ -210,6 +226,10 @@ level of 2 or below, and `None` otherwise. `notify_mhwp_of_crisis` emails the
 patient's MHWP the mood level and date (not the comment). It returns the
 `EmailService.send` status, or `None` if no MHWP is assigned. The patient menu
 calls both after a mood is saved.
+For a completed PHQ-9 with question 9 answered 2, 3 or 4,
+`notify_mhwp_of_phq9_crisis` emails the assigned MHWP the response and completion
+time. The questionnaire menu displays `CRISIS_TEXT` and reports the delivery
+status; an unavailable notification is written to the email outbox.
 
 ## Safety plan service
 
@@ -339,7 +359,9 @@ already has that recipient and subject, nothing is sent. The return value is
 one note per email just sent or saved to the outbox. An `AppError` from
 `send` becomes a "Could not email" note and does not stop the other patients.
 The MHWP menu calls both methods when it opens, prints each alert with `warn`
-and each note with `info`, then shows the menu.
+and each note with `info`, then shows the menu. If the logged-in MHWP is
+disabled, it warns that the account cannot make changes; read access remains
+available while service-level checks refuse writes.
 
 The MHWP menu's Dashboard option prints `format_risk_weights()`, then a
 `Ranked order` list. The order is:
@@ -416,16 +438,22 @@ patient's assessment. `history(patient_id, kind=None) -> list[Assessment]`
 returns newest-first history; patients can only access their own history, and
 MHWPs can access only their assigned patients' history. The patient CLI displays
 the configured informational disclaimer and lets a patient complete either
-questionnaire or review past results. The MHWP record includes the same history.
+questionnaire or review past results. Disabled patients can review past results
+but are stopped before starting PHQ-9 or GAD-7. During completion, answer 0 goes
+back to the previous question (and cancels from the first question), allowing
+the patient to review and change an earlier response before submission. The MHWP
+record includes the same history.
 
 ## Authentication
 
 `Session(user)` holds the logged-in user in `session.user`.
 `AuthService(repo).login(username, password)` returns a `Session` or raises
 `AuthError` for invalid credentials, matching the menu and base service interfaces.
-`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` under the
-next free username (`patient9`, `mhwp4`, ...), keeping the password set on
-`user` (empty if none was typed), and returns it with its ID; any other role raises `PermissionDenied`.
+`AuthService(repo).register(user)` saves a new `Patient` or `MHWP` with a unique
+email address and the next username in its role (`patient9`, `mhwp4`, ...).
+Usernames from deleted accounts are skipped. Registration keeps the password set
+on `user` (empty if none was typed) and returns it with its ID. Any other role
+raises `PermissionDenied`.
 
 ## Application loop
 

@@ -30,6 +30,9 @@ def run(session: Session, s: Services) -> None:
     A low-mood alert is printed first, once alerts() has something to say.
     Choosing 0 logs out.
     """
+    if session.user.is_disabled:
+        prompts.warn("Your account is disabled. You cannot change anything.")
+
     _show_alerts(session, s)
 
     prompts.menu_loop(
@@ -56,6 +59,8 @@ def action_calendar(session: Session, s: Services) -> None:
         print(render_week(slots, week_start))
         print("R = Requested | C = Confirmed | P = Past | - = Free")
 
+        _show_weekly_appointments(session, s, week_start)
+
         try:
             choice = (
                 prompts.ask_text("N = Next week, P = Previous week, Q = Back: ")
@@ -74,6 +79,69 @@ def action_calendar(session: Session, s: Services) -> None:
         else:
             prompts.warn("Please choose N, P or Q.")
 
+
+def _show_weekly_appointments(
+    session: Session, s: Services, week_start: date
+) -> None:
+    """Display patient details for appointments in the selected week."""
+
+    week_end = week_start + timedelta(days=7)
+
+    appointments = s.booking.for_mhwp(
+        session.user.id,
+        statuses=["REQUESTED", "CONFIRMED"],
+    )
+
+    appointments = [
+        appointment
+        for appointment in appointments
+        if week_start
+        <= datetime_from_str(appointment.start).date()
+        < week_end
+    ]
+
+    appointments.sort(
+        key=lambda appointment: datetime_from_str(appointment.start)
+    )
+
+    print("\nWEEKLY APPOINTMENTS")
+
+    if not appointments:
+        prompts.info("No appointments scheduled for this week.")
+        print()
+        return
+
+    rows = []
+
+    for appointment in appointments:
+        start = datetime_from_str(appointment.start)
+
+        patient = s.booking.repo.get(
+            "users", appointment.patient_id
+        )
+
+        if patient is not None:
+            name = (
+                f"{patient['first_name']} "
+                f"{patient['last_name']}"
+            )
+        else:
+            name = "Unknown patient"
+
+        rows.append([
+            start.strftime("%d/%m/%Y"),
+            start.strftime("%H:%M"),
+            appointment.patient_id,
+            name,
+            appointment.status,
+        ])
+
+    prompts.show_table(
+        ["Date", "Time", "Patient ID", "Patient", "Status"],
+        rows,
+    )
+
+    print()
 
 def action_requests(session: Session, s: Services) -> None:
     """M-b. Manage upcoming appointments."""

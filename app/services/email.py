@@ -71,8 +71,9 @@ class EmailService:
         *,
         actor: User | None = None,
     ) -> list[str]:
-        """Notify both parties about a confirmed, cancelled or rescheduled appointment."""
+        """Notify the MHWP of a request, or both parties of a booking change."""
         event_text = {
+            "requested": "requested",
             "confirmed": "confirmed",
             "cancelled": "cancelled",
             "rescheduled": "rescheduled",
@@ -81,7 +82,28 @@ class EmailService:
             raise ValidationError("Unsupported appointment email event.")
 
         current_start = appt.start.replace("T", " ")
-        if event == "rescheduled":
+        recipients = (patient.email, mhwp.email)
+        if event == "requested":
+            recipients = (mhwp.email,)
+            body = (
+                f"{patient.full_name()} requested an appointment on {current_start}.\n"
+                "Sign in to TherapyLink to review the request."
+            )
+        elif event == "cancelled":
+            cancelled_by = next(
+                (
+                    user.full_name()
+                    for user in (patient, mhwp)
+                    if user.id is not None and user.id == appt.cancelled_by
+                ),
+                "Unknown",
+            )
+            body = (
+                f"The appointment between {patient.full_name()} and {mhwp.full_name()} "
+                f"on {current_start} has been cancelled.\n"
+                f"Cancelled by: {cancelled_by}."
+            )
+        elif event == "rescheduled":
             if previous_start is None:
                 raise ValidationError(
                     "A rescheduled appointment needs its previous time."
@@ -99,10 +121,7 @@ class EmailService:
         body += "\nThis is an automated appointment notification."
         subject = f"TherapyLink appointment {event_text}"
 
-        return [
-            self.send(patient.email, subject, body, actor=actor),
-            self.send(mhwp.email, subject, body, actor=actor),
-        ]
+        return [self.send(recipient, subject, body, actor=actor) for recipient in recipients]
 
     def _send_smtp(
         self, to: str, subject: str, body: str, config: dict[str, object]

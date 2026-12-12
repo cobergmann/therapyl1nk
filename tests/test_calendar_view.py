@@ -5,6 +5,7 @@ import unittest
 
 from contextlib import redirect_stdout
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 from app.storage.repository import Repository
@@ -20,7 +21,7 @@ class TestCalendarView(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
 
-        self.repo = Repository(self.temp_dir.name)
+        self.repo = Repository(Path(self.temp_dir.name) / "data")
         create_demo_data(self.repo)
 
         self.patient = AuthService(self.repo).login("patient1", "")

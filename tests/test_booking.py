@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from app.storage.repository import Repository
@@ -31,7 +32,7 @@ class TestBooking(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
 
-        self.repo = Repository(self.temp_dir.name)
+        self.repo = Repository(Path(self.temp_dir.name) / "data")
         create_demo_data(self.repo)
 
         appointment = Appointment(
@@ -472,3 +473,37 @@ class TestBooking(unittest.TestCase):
 
         self.assertEqual(slot.status, "past")
         self.assertIsNone(slot.appointment_id)
+
+  
+    def test_admin_can_cancel_any_appointment(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        appointment = BookingService(self.repo, patient).request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        admin = AuthService(self.repo).login("admin", "")
+        cancelled = BookingService(self.repo, admin).cancel(
+            appointment.id, "The patient has been reallocated"
+        )
+
+        self.assertEqual(cancelled.status, "CANCELLED")
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["cancelled_by"], admin.user.id)
+        self.assertEqual(saved["reason"], "The patient has been reallocated")
+
+    def test_wrong_mhwp_cannot_cancel(self):
+        patient = AuthService(self.repo).login("patient1", "")
+        appointment = BookingService(self.repo, patient).request(
+            patient.user.mhwp_id, self.monday
+        )
+
+        wrong = AuthService(self.repo).login("mhwp2", "")
+        wrong_booking = BookingService(self.repo, wrong)
+
+        with self.assertRaises(PermissionDenied):
+            wrong_booking.cancel(appointment.id)
+
+        saved = self.repo.get("appointments", appointment.id)
+        self.assertEqual(saved["status"], "REQUESTED")
+

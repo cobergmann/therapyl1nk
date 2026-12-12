@@ -6,6 +6,7 @@ from app.storage.repository import Repository
 
 from app.models.user import user_from_dict
 from app.utils.errors import AuthError, PermissionDenied
+from app.utils.validators import validate_email
 
 
 class Session:
@@ -34,12 +35,15 @@ class AuthService:
         return Session(user)
 
     def register(self, user: User) -> User:
-        """Save a new patient or MHWP under the next free username (e.g. patient9); the password stays as given."""
+        """Save a new patient or MHWP with the next username in its role."""
         if user.role not in ("patient", "mhwp"):
             raise PermissionDenied("Only patients and MHWPs can register.")
-        number = 1
-        while self.repo.get_user_by_username(user.role + str(number)) is not None:
-            number += 1
-        user.username = user.role + str(number)
+        user.email = validate_email(user.email)
+        highest = 0
+        for username in self.repo.used_usernames():
+            suffix = username.removeprefix(user.role)
+            if suffix != username and suffix.isascii() and suffix.isdigit():
+                highest = max(highest, int(suffix))
+        user.username = user.role + str(highest + 1)
         user.id = self.repo.add("users", user.to_dict(), actor=user)
         return user

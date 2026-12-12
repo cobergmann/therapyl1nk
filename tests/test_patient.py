@@ -39,6 +39,13 @@ class TestPatientServiceInit(PatientServiceTestCase):
 
 
 class TestUpdateProfile(PatientServiceTestCase):
+    def test_patient_cannot_switch_to_another_accounts_email(self):
+        before = self.repo.get("users", self.session.user.id)
+        with self.assertRaises(AlreadyExists):
+            self.patient_service.update_profile(first_name="Alicia", email="OMAR.HADDAD@EXAMPLE.COM")
+        self.assertEqual(self.repo.get("users", self.session.user.id), before)
+        self.assertEqual(self.session.user.email, before["email"])
+
     def test_updates_supplied_fields_and_persists_them(self):
         before = self.repo.get("users", self.session.user.id)
 

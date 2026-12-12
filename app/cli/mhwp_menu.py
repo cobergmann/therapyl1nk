@@ -31,6 +31,9 @@ def run(session: Session, s: Services) -> None:
     A low-mood alert is printed first, once alerts() has something to say.
     Choosing 0 logs out.
     """
+    if session.user.is_disabled:
+        prompts.warn("Your account is disabled. You cannot change anything.")
+
     _show_alerts(session, s)
 
     prompts.menu_loop(

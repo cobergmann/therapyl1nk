@@ -55,8 +55,8 @@ Allocated demo patients `patient1` to `patient7` start with 30 days of mood entr
 
 ## Appointment email setup
 
-The booking service sends email notifications to both the patient and MHWP when
-an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
+The booking service emails the MHWP when a patient requests an appointment. It emails
+both parties when an appointment is confirmed, cancelled, or rescheduled. To enable SMTP:
 
 1. Copy `config.example.json` to `config.json` in the project folder.
 2. Set `host` to `smtp.gmail.com`, `port` to `587`, `username` and `from_email`
@@ -88,7 +88,7 @@ Models, JSON storage, demo data, authentication and user deletion with related r
 
 
 The application loop lives in `app/cli/app.py`. After a successful login it shows the user's name and role and opens the menu for their role. 
-The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, delete accounts, and open the service statistics. 
+The administrator's menu can allocate patients to MHWPs, edit patient and MHWP details, change enabled status, delete accounts, and open the service statistics. Every menu that asks the administrator to pick a user lists patients and MHWPs together in surname order, with each person's username and role beside their name. Reallocating a patient cancels their upcoming appointments with their previous MHWP, so the menu warns about this and asks for confirmation first. 
 The patient menu provides profile, mood, journal, questionnaire, meditation-resource, appointment and waiting-list features. It also recommends up to three exercises when it opens.
 The MHWP menu provides the dashboard, patient-record workflow, calendar view and appointment management features. Logging out returns to the login prompt, so another user can sign in without restarting.
 Numbered action menus share the loop in `app/cli/prompts.py`: after an action or going back, the menu is shown again; `0` leaves it. Application errors from an action are displayed and the menu continues. The MHWP patient-record view is refreshed before each menu prompt; an error during that refresh is displayed and closes the record menu.
@@ -97,7 +97,7 @@ MHWPs can navigate their weekly calendar, view requested and confirmed appointme
 The booking service validates appointment requests, prevents conflicting bookings and manages appointment status changes. Email notifications are generated for both parties when appointments are confirmed, cancelled or rescheduled. 
 Appointment data is stored in `data/appointments.json` and persists across sessions.
 
-New patients and MHWPs can register from the login prompt. They get the next free username (e.g. `patient9`) and can set a password or press Enter for none. Patients can select conditions or skip that question.
+New patients and MHWPs can register from the login prompt. Account email addresses must be unique. Usernames advance for each role (e.g. `patient9`), skipping usernames from deleted accounts. Users can set a password or press Enter for none. Patients can select conditions or skip that question.
 
 The MHWP patient-record workflow is available from the MHWP menu. Practitioners can view assigned patients' conditions, notes, recent moods and questionnaire history; set conditions from the predefined list; and append dated, attributed notes. Access controls restrict records to assigned patients, and disabled MHWPs can view records but cannot change them.
 
@@ -141,6 +141,8 @@ The administrator's Summary lists the number of patients and MHWPs, unallocated 
 
 Sign in as an administrator and select **Audit log** to view saved changes, most recent first. Each entry shows the local time, the account responsible, and what changed. Demo data creation is excluded from the log.
 
+Account deletions appear as one line with a count of related changes. The audit file keeps each underlying entry.
+
 The log is stored in `data/audit_log.json`. Descriptions include account names and the fields changed where relevant. They omit values such as passwords, email addresses, journal text and questionnaire answers.
 
 ## Appointment waiting list
@@ -181,7 +183,7 @@ Checked items are implemented; partially implemented features remain unchecked.
 
 - [x] **a.** Allocates registered patients to registered MHWPs. One MHWP per patient.
 
-  <sub>**Plan:** A patient has exactly one MHWP; reallocating asks for confirmation; unallocated patients are listed separately in the summary</sub>
+  <sub>**Plan:** A patient has exactly one MHWP; reallocating warns that it cannot be undone and asks for confirmation; unallocated patients are listed separately in the summary. Reallocating cancels the patient's requested and confirmed appointments that are still to come with their previous MHWP, which emails both of them and offers each freed slot to that MHWP's waiting list. Appointments in the past and appointments that were already cancelled are left as they are, and choosing the MHWP the patient already has changes nothing.</sub>
 
   <sub>**Code:** [`app/services/admin.py`](app/services/admin.py), [`app/cli/admin_menu.py`](app/cli/admin_menu.py).</sub>
 

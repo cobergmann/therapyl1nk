@@ -47,8 +47,18 @@ class TestMoodStatistics(unittest.TestCase):
         ]
         frame = mood_frame(moods)
         self.assertEqual(trend(frame), "down")
-        self.assertEqual(low_streak(frame), 3)
+        self.assertEqual(low_streak(frame), 4)
         self.assertAlmostEqual(rolling_mean(frame, 7), sum(levels) / 7)
+
+    def test_level_3_continues_a_low_streak(self):
+        levels = [4] + [3] * 9 + [2] * 3
+        moods = [
+            MoodEntry(1, f"2026-11-{1 + index:02d}", level)
+            for index, level in enumerate(levels)
+        ]
+        frame = mood_frame(moods)
+        self.assertEqual(low_streak(frame), 12)
+        self.assertEqual(longest_low_streak(frame), 12)
 
     def test_a_gap_ends_the_low_streak(self):
         moods = [
@@ -87,22 +97,21 @@ class TestMoodStatistics(unittest.TestCase):
         self.assertEqual(trend(mood_frame(moods)), "up")
 
     def test_risk_score_uses_the_published_weights(self):
-        self.assertEqual(risk_score(0, "flat", None, 0), 0)
-        self.assertEqual(risk_score(0, "up", None, 0), 0)
-        self.assertEqual(risk_score(0, "down", None, 0), 4)
-        self.assertEqual(risk_score(3, "flat", None, 0), 6)
-        self.assertEqual(risk_score(7, "flat", None, 0), 14)
-        self.assertEqual(risk_score(8, "flat", None, 0), 14)
-        self.assertEqual(risk_score(0, "flat", 1, 0), 8)
-        self.assertEqual(risk_score(0, "flat", 3, 0), 24)
-        self.assertEqual(risk_score(0, "flat", None, 1), 3)
-        self.assertEqual(risk_score(0, "flat", None, 4), 9)
-        self.assertEqual(risk_score(3, "down", 2, 1), 6 + 4 + 16 + 3)
+        self.assertEqual(risk_score(0, "flat", None), 0)
+        self.assertEqual(risk_score(0, "up", None), 0)
+        self.assertEqual(risk_score(0, "down", None), 4)
+        self.assertEqual(risk_score(3, "flat", None), 6)
+        self.assertEqual(risk_score(7, "flat", None), 14)
+        self.assertEqual(risk_score(8, "flat", None), 14)
+        self.assertEqual(risk_score(0, "flat", 1), 8)
+        self.assertEqual(risk_score(0, "flat", 3), 24)
+        self.assertEqual(risk_score(3, "down", 2), 6 + 4 + 16)
         text = format_risk_weights()
         self.assertIn("PHQ-9 item 9 x 8", text)
         self.assertIn("low-mood streak x 2, at most 7 days", text)
         self.assertIn("4 when the 7-day mood trend is down", text)
-        self.assertIn("missed appointments x 3, at most 3", text)
+        self.assertIn("level 3 (Low) or below", text)
+        self.assertNotIn("missed", text)
         self.assertIn("cannot cancel the other points", text)
         self.assertIn("not a diagnosis", text)
 
@@ -118,12 +127,11 @@ class TestAnalyticsPlaceholders(RepoTestCase):
         self.assertLess(rows[1]["avg7"], rows[2]["avg7"])
         alice = rows[0]
         self.assertEqual(alice["last_mood"].level, 2)
-        self.assertEqual(alice["low_streak"], 3)
-        self.assertEqual(alice["longest_streak"], 3)
+        self.assertEqual(alice["low_streak"], 12)
+        self.assertEqual(alice["longest_streak"], 12)
         self.assertIsNone(alice["phq9_item9"])
-        self.assertEqual(alice["missed_appointments"], 0)
-        self.assertEqual(alice["risk_score"], 10)
-        self.assertIn("longest low-mood streak 3 days", format_trend_summary(alice))
+        self.assertEqual(alice["risk_score"], 18)
+        self.assertIn("longest low-mood streak 12 days", format_trend_summary(alice))
         self.assertIn("not a diagnosis", format_trend_summary(alice))
         self.assertAlmostEqual(alice["avg7"], 18 / 7)
         self.assertEqual(alice["trend"], "down")
@@ -199,16 +207,11 @@ class TestAnalyticsPlaceholders(RepoTestCase):
     def test_dashboard_ranks_a_high_item_9_above_a_low_mood_streak(self):
         session = self.login("mhwp1")
         service = AnalyticsService(self.repo, session)
-        mhwp = self.repo.get_user_by_username("mhwp1")
         alice = self.repo.get_user_by_username("patient1")
         omar = self.repo.get_user_by_username("patient2")
         carl = self.repo.get_user_by_username("patient3")
-        yesterday = date.today() - timedelta(days=1)
-        tomorrow = date.today() + timedelta(days=1)
-        # Clear the seeded bookings so the weights below are exact.
-        self.repo._save("appointments", [], audit=False)
         self._add_phq9(carl["id"], [0] * 8 + [1], "2026-01-01T10:00")
-        self._add_phq9(carl["id"], [0] * 8 + [2], "2026-06-01T10:00")
+        self._add_phq9(carl["id"], [0] * 8 + [3], "2026-06-01T10:00")
         self.repo.add(
             "assessments",
             {
@@ -220,21 +223,12 @@ class TestAnalyticsPlaceholders(RepoTestCase):
                 "taken_at": "2026-07-01T10:00",
             },
         )
-        self._add_appointment(
-            omar["id"], mhwp["id"], yesterday, "CANCELLED", omar["id"]
-        )
-        self._add_appointment(
-            omar["id"], mhwp["id"], yesterday, "CANCELLED", mhwp["id"]
-        )
-        self._add_appointment(omar["id"], mhwp["id"], tomorrow, "CANCELLED", omar["id"])
-        self._add_appointment(omar["id"], mhwp["id"], yesterday, "CONFIRMED")
         rows = service.dashboard(session.user.id)
         by_id = {row["patient_id"]: row for row in rows}
-        self.assertEqual(by_id[carl["id"]]["phq9_item9"], 2)
-        self.assertEqual(by_id[carl["id"]]["risk_score"], 16)
-        self.assertEqual(by_id[omar["id"]]["missed_appointments"], 1)
-        self.assertEqual(by_id[omar["id"]]["risk_score"], 3)
-        self.assertEqual(by_id[alice["id"]]["risk_score"], 10)
+        self.assertEqual(by_id[carl["id"]]["phq9_item9"], 3)
+        self.assertEqual(by_id[carl["id"]]["risk_score"], 24)
+        self.assertEqual(by_id[alice["id"]]["risk_score"], 18)
+        self.assertEqual(by_id[omar["id"]]["risk_score"], 0)
         self.assertEqual(
             [row["name"] for row in rows],
             ["Carl Wu", "Alice Smith", "Omar Haddad"],
@@ -298,7 +292,7 @@ class TestAnalyticsPlaceholders(RepoTestCase):
             self.assertEqual((later - earlier).days, 1)
 
         frame = mood_frame([MoodEntry.from_dict(mood) for mood in alice_moods])
-        self.assertEqual(low_streak(frame), 3)
+        self.assertEqual(low_streak(frame), 12)
         self.assertEqual(trend(frame), "down")
 
     def test_charts_draw_a_bar_and_an_html_file(self):
@@ -357,23 +351,23 @@ class TestMhwpMenu(RepoTestCase):
         text = self._run(["4", "1", "", "0"])
         self.assertIn("DASHBOARD  (3 patients)", text)
         self.assertIn("Ranked order:", text)
-        self.assertIn("1. Alice Smith - risk 10", text)
+        self.assertIn("1. Alice Smith - risk 18", text)
         self.assertLess(
-            text.index("1. Alice Smith - risk 10"), text.index("2. Omar Haddad - risk ")
+            text.index("1. Alice Smith - risk 18"), text.index("2. Omar Haddad - risk ")
         )
         self.assertLess(
             text.index("2. Omar Haddad - risk "), text.index("3. Carl Wu - risk ")
         )
-        self.assertIn("mood streak 3 x 2 = 6", text)
+        self.assertIn("mood streak 12 days, 7 counted x 2 = 14", text)
         self.assertIn("mood trend down = 4", text)
-        self.assertIn("6 + 4 + 0 + 0 = 10", text)
+        self.assertIn("14 + 4 + 0 = 18", text)
         self.assertIn("PHQ-9 item 9 x 8", text)
-        self.assertIn("missed appointments x 3", text)
+        self.assertNotIn("missed", text)
         self.assertIn("Alice Smith", text)
         self.assertIn("Bad (2)", text)
-        self.assertIn("3 days", text)
+        self.assertIn("12 days", text)
         self.assertIn("trend: down", text)
-        self.assertIn("longest low-mood streak 3 days", text)
+        self.assertIn("longest low-mood streak 12 days", text)
         self.assertIn("saved to the outbox", text)
         self.assertIn("patient1_mood.html", text)
         self.assertIn("not a diagnosis", text)
@@ -413,7 +407,7 @@ class TestMhwpMenu(RepoTestCase):
         text = output.getvalue()
         self.assertIn("7-day average", text)
         self.assertIn("30-day average", text)
-        self.assertIn("longest low-mood streak 3 days", text)
+        self.assertIn("longest low-mood streak 12 days", text)
         self.assertIn("trend: down", text)
         self.assertIn("not a diagnosis", text)
 

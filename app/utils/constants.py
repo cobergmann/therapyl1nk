@@ -13,6 +13,7 @@ CONDITIONS = [
 ]
 
 MOOD_LEVELS = {
+    # TODO make colors usable in code (e.g. set values to #hex)
     6: ("Very good", "dark green"),
     5: ("Good", "light green"),
     4: ("Neutral", "yellow"),
@@ -27,9 +28,13 @@ WORK_HOURS = (9, 17)  # 9 am to 5 pm; this implies last slot at 4 pm
 
 SLOT_MINUTES = 60
 
-# A mood at or below this level counts as low. The MHWP is alerted after this many low days in a row.
-LOW_MOOD_THRESHOLD = 2
+# Level 3 is "Low". A day at or below this counts toward the low-mood streak.
+# The MHWP is alerted after this many such days in a row.
+LOW_MOOD_THRESHOLD = 3
 LOW_STREAK_DAYS = 3
+
+# Logging Bad (2) or Very bad (1) shows the crisis message. "Low" (3) does not.
+CRISIS_MOOD_THRESHOLD = 2
 
 # An MHWP carrying this many times the mean caseload counts as overloaded.
 CASELOAD_OVERLOAD_FACTOR = 1.5
@@ -42,64 +47,30 @@ MAX_LEN_SPECIALISATION = 100  # an mhwp's specialisation can be 100 chars long
 
 # Stanley & Brown (2012) Safety Planning Intervention - Safety Plan Steps
 SAFETY_PLAN_STEPS = (
-    (
-        "warning_signs",
-        "Warning Signs:",
-        "What thoughts, feelings, situations or behaviours tell you a crisis may be starting?\n",
-    ),
-    (
-        "coping_strategies",
-        "Internal Coping Strategies:",
-        "What are some things you can do to take your mind off your problems without contacting another person?\n",
-    ),
-    (
-        "social_contacts",
-        "People and Social Settings that provide distraction:",
-        "Who and what social settings can help act as a distraction when you are feeling distressed?\n",
-    ),
-    (
-        "people_to_contact",
-        "People whom I can ask for help during a crisis:",
-        "Who are the people you can reach out to for support during a crisis?\n",
-    ),
-    (
-        "professional_contacts",
-        "Professionals or professional services I can contact during a crisis:",
-        "Who are the professionals or professional services you can reach out to for support during a crisis?\n",
-    ),
-    (
-        "safe_environment",
-        "Making the Environment Safer (Plans for Lethal Means Safety):",
-        "What steps can you take to make your environment safer and reduce access to lethal means?\n",
-    ),
-    (
-        "reasons_for_living",
-        "The one thing that is most important to me and worth living for is:",
-        "What is the one thing that is most important to you and worth living for?\n",
-    ),
+    ("warning_signs", "Warning Signs",
+    "What thoughts, feelings, situations or behaviours tell you a crisis may be starting?"),
+    ("coping_strategies", "Internal Coping Strategies",
+    "What are some things you can do to take your mind off your problems without contacting another person?"),
+    ("social_contacts", "People and Social Settings that provide distraction", 
+    "Who and what social settings can help act as a distraction when you are feeling distressed?"),
+    ("people_to_contact", "People whom I can ask for help during a crisis", 
+    "Who are the people you can reach out to for support during a crisis?"), 
+    ("professional_contacts", "Professionals or professional services I can contact during a crisis",
+    "Who are the professionals or professional services you can reach out to for support during a crisis?"),
+    ("safe_environment", "Making the Environment Safer (Plans for Lethal Means Safety)",
+    "What steps can you take to make your environment safer and reduce access to lethal means?"),
+    ("reasons_for_living", "The one thing that is most important to me and worth living for is",
+    "What is the one thing that is most important to you and worth living for?")
+
 )
 
 SAFETY_ITEM_MAX_LEN = 200  # max characters in one item (one line) of a safety plan step
 
 CRISIS_TEXT = (
-    "IMMEDIATE SUPPORT & CRISIS RESOURCES\n"
-    "If you are in crisis or are worried about your safety, please reach\n"
-    "out to someone immediately. You can also contact these free services:\n"
-    "\n"
-    "* IMMEDIATE DANGER / RISK TO LIFE:\n"
-    "  Call 999 or go to your nearest A&E.\n"
-    "\n"
-    "* NHS 111 (Mental Health Option):\n"
-    "  Call 111 (24/7 advice and access to local crisis services)\n"
-    "\n"
-    "* Samaritans:\n"
-    "  Call 116 123 (Free, confidential, 24/7 support)\n"
-    "\n"
-    "* Shout:\n"
-    "  Text SHOUT to 85258 (Free, confidential, 24/7 text support)\n"
-    "\n"
-    "* National Suicide Prevention Helpline:\n"
-    "  Call 0800 587 0800 or 0800 689 0880 (Open 6pm – midnight)\n"
-    "\n"
-    "Note: This is not a medical diagnosis.\n"
+    "If you are in crisis or are worried about your safety, please reach out to someone immediately. You can also contact one of the following services for support:\n"
+    "If there is an immediate risk to life or serious danger, call 999 or go to A&E.\n"
+    "NHS 111 - select the mental health option: 24/7 advice and access to local crisis services.\n"
+    "Samaritans: call 116 123 - if you're having a difficult time, it's free and 24/7.\n"
+    "Shout: text SHOUT to 85258 - free, 24/7 support for people in crisis.\n"
+    "National Suicide Prevention Helpline - 0800 587 0800 or 0800 689 0880: Open from 6pm until midnight."
 )

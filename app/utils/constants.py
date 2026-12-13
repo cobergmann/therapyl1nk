@@ -13,7 +13,6 @@ CONDITIONS = [
 ]
 
 MOOD_LEVELS = {
-    # TODO make colors usable in code (e.g. set values to #hex)
     6: ("Very good", "dark green"),
     5: ("Good", "light green"),
     4: ("Neutral", "yellow"),
@@ -47,21 +46,41 @@ MAX_LEN_SPECIALISATION = 100  # an mhwp's specialisation can be 100 chars long
 
 # Stanley & Brown (2012) Safety Planning Intervention - Safety Plan Steps
 SAFETY_PLAN_STEPS = (
-    ("warning_signs", "Warning Signs",
-    "What thoughts, feelings, situations or behaviours tell you a crisis may be starting?"),
-    ("coping_strategies", "Internal Coping Strategies",
-    "What are some things you can do to take your mind off your problems without contacting another person?"),
-    ("social_contacts", "People and Social Settings that provide distraction", 
-    "Who and what social settings can help act as a distraction when you are feeling distressed?"),
-    ("people_to_contact", "People whom I can ask for help during a crisis", 
-    "Who are the people you can reach out to for support during a crisis?"), 
-    ("professional_contacts", "Professionals or professional services I can contact during a crisis",
-    "Who are the professionals or professional services you can reach out to for support during a crisis?"),
-    ("safe_environment", "Making the Environment Safer (Plans for Lethal Means Safety)",
-    "What steps can you take to make your environment safer and reduce access to lethal means?"),
-    ("reasons_for_living", "The one thing that is most important to me and worth living for is",
-    "What is the one thing that is most important to you and worth living for?")
-
+    (
+        "warning_signs",
+        "Warning Signs",
+        "What thoughts, feelings, situations or behaviours tell you a crisis may be starting?",
+    ),
+    (
+        "coping_strategies",
+        "Internal Coping Strategies",
+        "What are some things you can do to take your mind off your problems without contacting another person?",
+    ),
+    (
+        "social_contacts",
+        "People and Social Settings that provide distraction",
+        "Who and what social settings can help act as a distraction when you are feeling distressed?",
+    ),
+    (
+        "people_to_contact",
+        "People whom I can ask for help during a crisis",
+        "Who are the people you can reach out to for support during a crisis?",
+    ),
+    (
+        "professional_contacts",
+        "Professionals or professional services I can contact during a crisis",
+        "Who are the professionals or professional services you can reach out to for support during a crisis?",
+    ),
+    (
+        "safe_environment",
+        "Making the Environment Safer (Plans for Lethal Means Safety)",
+        "What steps can you take to make your environment safer and reduce access to lethal means?",
+    ),
+    (
+        "reasons_for_living",
+        "The one thing that is most important to me and worth living for is",
+        "What is the one thing that is most important to you and worth living for?",
+    ),
 )
 
 SAFETY_ITEM_MAX_LEN = 200  # max characters in one item (one line) of a safety plan step

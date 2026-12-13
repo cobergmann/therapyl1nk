@@ -21,8 +21,11 @@ from app.cli import records_menu
 from app.services.auth import Session
 from app.utils.constants import DATETIME_FMT, MOOD_LEVELS
 from app.utils.dates import datetime_from_str, human
+from app.utils.errors import AppError
+
 if TYPE_CHECKING:
     from app.cli.app import Services
+
 
 def run(session: Session, s: Services) -> None:
     """Show the MHWP menu until the user logs out.
@@ -47,6 +50,7 @@ def run(session: Session, s: Services) -> None:
         session,
         s,
     )
+
 
 def action_calendar(session: Session, s: Services) -> None:
     """M-a. Show the MHWP's weekly calendar."""
@@ -80,9 +84,7 @@ def action_calendar(session: Session, s: Services) -> None:
             prompts.warn("Please choose N, P or Q.")
 
 
-def _show_weekly_appointments(
-    session: Session, s: Services, week_start: date
-) -> None:
+def _show_weekly_appointments(session: Session, s: Services, week_start: date) -> None:
     """Display patient details for appointments in the selected week."""
 
     week_end = week_start + timedelta(days=7)
@@ -95,14 +97,10 @@ def _show_weekly_appointments(
     appointments = [
         appointment
         for appointment in appointments
-        if week_start
-        <= datetime_from_str(appointment.start).date()
-        < week_end
+        if week_start <= datetime_from_str(appointment.start).date() < week_end
     ]
 
-    appointments.sort(
-        key=lambda appointment: datetime_from_str(appointment.start)
-    )
+    appointments.sort(key=lambda appointment: datetime_from_str(appointment.start))
 
     print("\nWEEKLY APPOINTMENTS")
 
@@ -116,25 +114,22 @@ def _show_weekly_appointments(
     for appointment in appointments:
         start = datetime_from_str(appointment.start)
 
-        patient = s.booking.repo.get(
-            "users", appointment.patient_id
-        )
+        patient = s.booking.repo.get("users", appointment.patient_id)
 
         if patient is not None:
-            name = (
-                f"{patient['first_name']} "
-                f"{patient['last_name']}"
-            )
+            name = f"{patient['first_name']} " f"{patient['last_name']}"
         else:
             name = "Unknown patient"
 
-        rows.append([
-            start.strftime("%d/%m/%Y"),
-            start.strftime("%H:%M"),
-            appointment.patient_id,
-            name,
-            appointment.status,
-        ])
+        rows.append(
+            [
+                start.strftime("%d/%m/%Y"),
+                start.strftime("%H:%M"),
+                appointment.patient_id,
+                name,
+                appointment.status,
+            ]
+        )
 
     prompts.show_table(
         ["Date", "Time", "Patient ID", "Patient", "Status"],
@@ -143,13 +138,20 @@ def _show_weekly_appointments(
 
     print()
 
+
 def action_requests(session: Session, s: Services) -> None:
     """M-b. Manage upcoming appointments."""
     prompts.menu_loop(
         "MANAGE APPOINTMENTS",
         {
-            1: ("Confirm pending appointment", lambda: _manage_appointment(session, s, "confirm")),
-            2: ("Cancel appointment", lambda: _manage_appointment(session, s, "cancel")),
+            1: (
+                "Confirm pending appointment",
+                lambda: _manage_appointment(session, s, "confirm"),
+            ),
+            2: (
+                "Cancel appointment",
+                lambda: _manage_appointment(session, s, "cancel"),
+            ),
             0: ("Back", None),
         },
     )
@@ -283,10 +285,14 @@ def _show_alerts(session: Session, s: Services) -> None:
     analytics = getattr(s, "analytics", None)
     if analytics is None or session.user.id is None:
         return
-    for message in analytics.alerts(session.user.id):
-        prompts.warn(message)
-    for note in analytics.email_alerts(session.user.id):
-        prompts.info(note)
+    try:
+        for message in analytics.alerts(session.user.id):
+            prompts.warn(message)
+        for note in analytics.email_alerts(session.user.id):
+            prompts.info(note)
+    except AppError as e:
+        prompts.fail(str(e))
+
 
 def _print_dashboard(rows: list[dict]) -> None:
     """Print patients highest risk score first, with the points that set that order."""

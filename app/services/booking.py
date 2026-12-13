@@ -87,7 +87,7 @@ class BookingService(BaseService):
         return slots
 
     def request(self, mhwp_id: int, start: datetime) -> Appointment:
-        """P-e. Checks: it is the patient's own MHWP, in the future, within working hours, on the hour, no clash."""
+        """Checks: it is the patient's own MHWP, in the future, within working hours, on the hour, no clash."""
 
         self._require_active()
 
@@ -262,7 +262,7 @@ class BookingService(BaseService):
             return
 
     def confirm(self, appointment_id: int) -> Appointment:
-        """M-b. Only REQUESTED can be confirmed. On success: notify_appointment(appt, "confirmed")."""
+        """Only REQUESTED can be confirmed. On success: notify_appointment(appt, "confirmed")."""
 
         self._require_active()
 
@@ -445,7 +445,6 @@ class BookingService(BaseService):
             ):
                 raise AlreadyExists("There is already an overlapping appointment.")
 
-    #                 raise ValueError("There is already an overlapping appointment.")
 
     def _notify(
         self, appt: Appointment, event: str, previous_start: str | None = None

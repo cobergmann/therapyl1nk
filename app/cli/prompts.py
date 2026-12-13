@@ -1,4 +1,4 @@
-"""P2: prompts to collect input from the user via the CLI."""
+"""Prompts to collect input from the user via the CLI."""
 
 from datetime import date
 from typing import Any

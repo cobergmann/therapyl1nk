@@ -1,4 +1,4 @@
-"""P1: authenticate users using the repository."""
+"""Authenticate users using the repository."""
 
 from __future__ import annotations
 from app.models.user import User

@@ -1,4 +1,4 @@
-"""P2: input validation helpers."""
+"""Input validation helpers."""
 
 import re
 from datetime import date

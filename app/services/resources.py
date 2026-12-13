@@ -10,7 +10,6 @@ from app.utils.errors import AppError, DataFileError, ValidationError
 from app.utils.validators import validate_text
 
 # resources.py lives in <project>/app/services/, so the project folder is two levels up.
-# The menu / build_services can pass DEFAULT_CATALOG_PATH to ResourceService.
 DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[2] / "resources" / "meditations.json"
 
 # How many points one matching query word earns, depending on WHERE it matched.
@@ -73,8 +72,6 @@ class ResourceService:
             try:
                 if not isinstance(record, dict):
                     raise TypeError
-                # Resource.from_dict (models/resource.py) needs id, title, source, url,
-                # minutes, kind, tags and description; a missing key raises KeyError.
                 resource = Resource.from_dict(record)
             except (KeyError, TypeError) as error:
                 raise DataFileError(

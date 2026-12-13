@@ -255,7 +255,7 @@ class AnalyticsService(BaseService):
         return summary
 
     def dashboard(self, mhwp_id: int) -> list[dict]:
-        """M-e. One patient_summary for each patient allocated to this MHWP.
+        """One patient_summary for each patient allocated to this MHWP.
 
         Highest risk_score first. Equal scores put the lower 7-day average
         first. A patient with no moods yet comes after those who have an

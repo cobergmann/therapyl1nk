@@ -1,4 +1,4 @@
-"""P1: resource model fields and conversion interfaces."""
+"""Resource model fields and conversion interfaces."""
 
 from __future__ import annotations
 

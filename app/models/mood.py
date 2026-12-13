@@ -1,4 +1,4 @@
-"""P1: mood model fields and conversion interfaces."""
+"""Mood model fields and conversion interfaces."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Admin menu. P2 owns allocate, edit, disable and delete."""
+"""Admin menu: allocate, edit, disable and delete."""
 
 from __future__ import annotations
 

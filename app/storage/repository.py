@@ -1,4 +1,4 @@
-"""P1: JSON storage for lists of record dictionaries."""
+"""JSON storage for lists of record dictionaries."""
 
 from __future__ import annotations
 from pathlib import Path

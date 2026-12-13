@@ -1,4 +1,4 @@
-"""P2: date and time helpers."""
+"""Date and time helpers."""
 
 from datetime import date, datetime, timedelta
 

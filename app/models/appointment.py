@@ -1,4 +1,4 @@
-"""P1: appointment model fields and conversion interfaces."""
+"""Appointment model fields and conversion interfaces."""
 
 from __future__ import annotations
 

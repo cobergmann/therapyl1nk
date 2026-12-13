@@ -1,4 +1,4 @@
-"""P1: journal model fields and conversion interfaces."""
+"""Journal model fields and conversion interfaces."""
 
 from __future__ import annotations
 

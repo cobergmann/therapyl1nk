@@ -1,4 +1,4 @@
-"""P1: create fictional demo users with empty passwords. P5 adds their mood history."""
+"""Create fictional demo users with empty passwords and their mood history."""
 
 from __future__ import annotations
 

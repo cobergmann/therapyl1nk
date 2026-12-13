@@ -1,4 +1,4 @@
-"""P5: terminal and HTML mood charts."""
+"""Terminal and HTML mood charts."""
 
 from __future__ import annotations
 

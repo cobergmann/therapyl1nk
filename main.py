@@ -1,4 +1,4 @@
-"""P1: application startup and demo data reset."""
+"""Application startup and demo data reset."""
 
 from __future__ import annotations
 import argparse

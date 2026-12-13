@@ -1,4 +1,4 @@
-"""P1: user model fields and conversion interfaces."""
+"""User model fields and conversion interfaces."""
 
 from __future__ import annotations
 

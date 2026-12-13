@@ -1,8 +1,6 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
-# cli/prompts.py (P2) is the ONLY place that calls input(). Every ask_* function loops until
-# the answer is valid, returns None for a skipped optional prompt, and raises Back on "0".
 from app.cli.prompts import (
     Back,
     ask_email,
@@ -41,8 +39,6 @@ if TYPE_CHECKING:
 
 def run(s: Services) -> None:
     """Entry point. cli/app.py calls this through ROLE_MENUS["patient"](services)."""
-    # s.patient is the PatientService that app.build_services made for this login.
-    # .user is the logged-in Patient object (set in BaseService.__init__).
     if s.patient.user.is_disabled:
         # Disabled users CAN log in (brief), but every write is refused by the service.
         warn(
@@ -68,7 +64,6 @@ def run(s: Services) -> None:
     )
 
 
-# helpers
 RECENT_MOOD_DAYS = 7  # "recent" moods for recommendations = the last week
 
 
@@ -108,10 +103,6 @@ def _refuse_if_disabled(s: Services) -> bool:
         fail("Your account is disabled. You cannot change anything.")
         return True
     return False
-
-
-# ------------------------------------------------------------------------------------------------------------------------------
-# 1. Profile  (P-a)  ->  PatientService.my_mhwp(), update_profile()
 
 
 def profile_action(s: Services) -> None:
@@ -157,10 +148,6 @@ def profile_action(s: Services) -> None:
         return
     s.patient.update_profile(**changes)  # validates again, saves, syncs the session
     ok("Profile updated")
-
-
-# ------------------------------------------------------------------------------------------------------------------------------
-# 2. Mood  (P-b)  ->  PatientService.log_mood(), mood_today(), list_moods()
 
 
 def mood_menu_action(s: Services) -> None:
@@ -255,10 +242,6 @@ def mood_history_action(s: Services) -> None:
     pause()
 
 
-# ------------------------------------------------------------------------------------------------------------------------------
-# 3. Journal  (P-c)  ->  PatientService.add_journal(), list_journals()
-
-
 def journal_menu_action(s: Services) -> None:
     menu_loop(
         "JOURNAL",
@@ -275,8 +258,6 @@ def write_journal_action(s: Services) -> None:
     if _refuse_if_disabled(s):
         return
     try:
-        # Prints the instruction, reads lines until an empty line, returns them joined by
-        # newlines. If NOTHING was typed it raises Back (that is how "leave it empty to cancel" works).
         text = ask_multiline(
             "Write your entry. Finish with an empty line. Leave it empty to cancel."
         )
@@ -308,9 +289,6 @@ def read_journals_action(s: Services) -> None:
     print(f"({len(entries)} {'entry' if len(entries) == 1 else 'entries'})")
     pause()
 
-
-# ------------------------------------------------------------------------------------------------------------------------------
-# 6. Meditation resources  (P-d)  ->  ResourceService.search(), open()
 
 MAX_RESULTS_SHOWN = (
     10  # search() sorts best first, so cutting the list drops only the weakest
@@ -409,10 +387,6 @@ def safety_plan_menu_action(s: Services) -> None:
 def resources_menu_action(s: Services) -> None:
     """Compatibility name used by the patient menu."""
     meditation_search_action(s)
-
-
-# ------------------------------------------------------------
-# 6. Appointments — BookingService
 
 
 def appointments_menu_action(s: Services) -> None:

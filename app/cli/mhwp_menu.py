@@ -1,6 +1,6 @@
-from __future__ import annotations
+"""The MHWP menu."""
 
-"""P5: the MHWP menu. Dashboard and charts are wired; the other options are not P5."""
+from __future__ import annotations
 
 import webbrowser
 from typing import TYPE_CHECKING
@@ -53,7 +53,7 @@ def run(session: Session, s: Services) -> None:
 
 
 def action_calendar(session: Session, s: Services) -> None:
-    """M-a. Show the MHWP's weekly calendar."""
+    """Show the MHWP's weekly calendar."""
     today = date.today()
     week_start = today - timedelta(days=today.weekday())
 
@@ -140,7 +140,7 @@ def _show_weekly_appointments(session: Session, s: Services, week_start: date) -
 
 
 def action_requests(session: Session, s: Services) -> None:
-    """M-b. Manage upcoming appointments."""
+    """Manage upcoming appointments."""
     prompts.menu_loop(
         "MANAGE APPOINTMENTS",
         {
@@ -238,7 +238,7 @@ def _show_appointment_table(appointments) -> None:
 
 
 def action_records(session: Session, s: Services) -> None:
-    """M-c / M-d. Open a patient record."""
+    """Open a patient record."""
     service = getattr(s, "mhwp", None)
     if service is None:
         prompts.info("Patient records are unavailable.")
@@ -247,7 +247,7 @@ def action_records(session: Session, s: Services) -> None:
 
 
 def action_dashboard(session: Session, s: Services) -> None:
-    """M-e. Summary table, then the terminal chart and the HTML chart."""
+    """Summary table, then the terminal chart and the HTML chart."""
     analytics = getattr(s, "analytics", None)
     if analytics is None or session.user.id is None:
         prompts.info("coming soon")

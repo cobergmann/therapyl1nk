@@ -26,11 +26,11 @@ def _pandas():
     """Import pandas when a calculation needs it."""
     try:
         import pandas as pd
-    except ImportError as error:
-        raise ImportError(
+    except ImportError:
+        raise AppError(
             "Pandas is required for mood statistics. "
             "Install it with: python -m pip install numpy pandas"
-        ) from error
+        )
     return pd
 
 
@@ -263,13 +263,15 @@ class AnalyticsService(BaseService):
         """
         patients = self.repo.find("users", role="patient", mhwp_id=mhwp_id)
         rows = [self.patient_summary(user["id"]) for user in patients]
-        rows.sort(key=lambda row: (
-            -row["risk_score"],
-            row["avg7"] is None,
-            row["avg7"] if row["avg7"] is not None else 0,
-            row["name"].casefold(),
-            row["patient_id"],
-        ))
+        rows.sort(
+            key=lambda row: (
+                -row["risk_score"],
+                row["avg7"] is None,
+                row["avg7"] if row["avg7"] is not None else 0,
+                row["name"].casefold(),
+                row["patient_id"],
+            )
+        )
         return rows
 
     def user_statistics(self) -> dict:
@@ -450,8 +452,7 @@ class AnalyticsService(BaseService):
             unit = "day" if row["low_streak"] == 1 else "days"
             body = (
                 f"{row['name']} has logged a low mood {row['low_streak']} {unit} in a row "
-                f"(level {LOW_MOOD_THRESHOLD} or below).\n"
-                + format_trend_summary(row)
+                f"(level {LOW_MOOD_THRESHOLD} or below).\n" + format_trend_summary(row)
             )
             try:
                 status = email.send(mhwp["email"], subject, body)
